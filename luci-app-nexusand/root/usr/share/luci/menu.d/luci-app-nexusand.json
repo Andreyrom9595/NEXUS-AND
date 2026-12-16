@@ -1,0 +1,14 @@
+{
+  "admin/services/nexusand": {
+    "title": "NEXUS-AND",
+    "order": 42,
+    "action": {
+      "type": "view",
+      "path": "nexusand/nexusand_049"
+    },
+    "depends": {
+			"acl": [ "luci-app-nexusand" ],
+			"uci": { "nexusand": true }
+		}
+  }
+}

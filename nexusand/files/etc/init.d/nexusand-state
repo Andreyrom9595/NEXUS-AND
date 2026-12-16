@@ -1,0 +1,45 @@
+#!/bin/sh /etc/rc.common
+# shellcheck disable=SC2034
+
+# Runs whether or not NEXUS-AND does: a stopped service is when the page most needs an answer.
+START=98
+USE_PROCD=1
+
+NEXUSAND_LIB="/usr/lib/nexusand"
+NEXUSAND_STATE_SERVICE_UC="$NEXUSAND_LIB/service/state_service.uc"
+NEXUSAND_LUCI_VIEW="/www/luci-static/resources/view/nexusand/main.js"
+
+# NEXUSAND_LIB is not exported, so state_service.uc resolves the bytecode cache itself.
+resolved_library() {
+    ucode -L "$NEXUSAND_LIB" -e '
+        let bytecode = null;
+        try {
+            bytecode = loadfile("'"$NEXUSAND_LIB"'/core/bytecode.uc")();
+        }
+        catch (e) {
+        }
+        print(bytecode == null ? "'"$NEXUSAND_LIB"'" : bytecode.refresh(), "\n");
+    ' 2>/dev/null || printf '%s\n' "$NEXUSAND_LIB"
+}
+
+# No instance without the LuCI app; its uci-defaults run `nexusand luci_postinst`, which
+# starts the service once the app is installed.
+luci_app_installed() {
+    [ -r "$NEXUSAND_LUCI_VIEW" ]
+}
+
+start_service() {
+    [ -r "$NEXUSAND_STATE_SERVICE_UC" ] || return 1
+    luci_app_installed || return 0
+
+    local library
+    library="$(resolved_library)"
+    [ -n "$library" ] || library="$NEXUSAND_LIB"
+
+    procd_open_instance
+    procd_set_param command ucode -L "$library" "$library/service/state_service.uc" run
+    procd_set_param env NEXUSAND_LIB="$library"
+    procd_set_param respawn 3600 5 0
+    procd_set_param stderr 1
+    procd_close_instance
+}

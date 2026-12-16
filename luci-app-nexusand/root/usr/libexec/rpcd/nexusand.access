@@ -1,0 +1,72 @@
+#!/bin/sh
+. /usr/share/libubox/jshn.sh
+F=/etc/nftables.d/90-nexusand-access.nft
+valid() { printf '%s\n' "$1" | grep -Eq '^([0-9a-f]{2}:){5}[0-9a-f]{2}$'; }
+list_macs() { [ ! -f "$F" ] || sed -n 's/^# mac: //p' "$F"; }
+reply() { json_init; json_add_boolean ok "$1"; json_add_string message "$2"; json_dump; }
+hardware() { [ "$(uci -q get firewall.@defaults[0].flow_offloading_hw)" = 1 ] || nft list flowtables | grep -q "flags offload"; }
+offload() { [ "$(uci -q get firewall.@defaults[0].flow_offloading)" = 1 ] || [ "$(uci -q get firewall.@defaults[0].flow_offloading_hw)" = 1 ] || nft list ruleset | grep -q "flowtable "; }
+case "$1" in
+ list) echo '{"state":{},"set":{"mac":"String","blocked":"Boolean"}}'; exit 0;;
+ call) ;;
+ *) exit 1;;
+esac
+case "$2" in
+ state)
+  json_init; json_add_array macs
+  for m in $(list_macs); do valid "$m" && json_add_string '' "$m"; done
+  json_close_array
+  if [ -z "$(list_macs)" ] || { nft list chain inet fw4 nexusand_access >/dev/null 2>&1 && nft list chain inet fw4 nexusand_access_ingress >/dev/null 2>&1 && ! hardware; }; then json_add_boolean active 1; else json_add_boolean active 0; fi
+  if offload; then json_add_boolean offload 1; else json_add_boolean offload 0; fi
+  if hardware; then json_add_boolean hardware 1; else json_add_boolean hardware 0; fi
+  json_dump;;
+ set)
+  read -r input; json_load "$input" || { reply 0 'Invalid JSON'; exit 0; }
+  json_get_var mac mac; json_get_var blocked blocked
+  mac=$(printf '%s' "$mac" | tr A-F a-f)
+  valid "$mac" || { reply 0 'Invalid MAC'; exit 0; }
+  case "$blocked" in 0|1) ;; *) reply 0 'Invalid mode'; exit 0;; esac
+  if [ "$blocked" = 1 ] && hardware; then
+   reply 0 'Аппаратный offload пока не поддерживается; программный можно оставить включённым'; exit 0
+  fi
+  if [ "$blocked" = 1 ] && ! ip link show dev br-lan >/dev/null 2>&1; then
+   reply 0 'Не найден br-lan; блокировка с ускорением не проверена'; exit 0
+  fi
+  mkdir /var/lock/nexusand-access.lock 2>/dev/null || { reply 0 'Busy'; exit 0; }
+  tmp=$(mktemp /tmp/nexusand-access.XXXXXX) || { rmdir /var/lock/nexusand-access.lock; reply 0 'Temporary file error'; exit 0; }
+  trap 'rm -f "$tmp" "$tmp.old"; rmdir /var/lock/nexusand-access.lock' EXIT
+  old=0; if [ -f "$F" ]; then cp "$F" "$tmp.old" || { reply 0 'Backup error'; exit 0; }; old=1; fi
+  macs=$(list_macs | grep -vxF "$mac")
+  [ "$blocked" = 0 ] || macs=$(printf '%s\n%s\n' "$macs" "$mac")
+  {
+   echo 'chain nexusand_access {'
+   echo ' type filter hook prerouting priority -310; policy accept;'
+   for m in $macs; do
+    valid "$m" || continue
+    echo "# mac: $m"
+    echo " ether saddr $m udp sport 68 udp dport 67 return"
+    echo " ether saddr $m counter drop"
+   done
+   echo '}'
+   if [ -n "$macs" ]; then
+    echo 'chain nexusand_access_ingress {'
+    echo ' type filter hook ingress device "br-lan" priority -500; policy accept;'
+    for m in $macs; do
+     valid "$m" || continue
+     echo " ether saddr $m udp sport 68 udp dport 67 return"
+     echo " ether saddr $m counter drop"
+    done
+    echo '}'
+   fi
+  } > "$tmp"
+  mkdir -p /etc/nftables.d
+  cp "$tmp" "$F" || { reply 0 'Write error'; exit 0; }
+  if fw4 check >/dev/null 2>&1 && /etc/init.d/firewall reload >/dev/null 2>&1 && nft list chain inet fw4 nexusand_access >/dev/null 2>&1 && { [ -z "$macs" ] || nft list chain inet fw4 nexusand_access_ingress >/dev/null 2>&1; }; then
+   reply 1 'OK'
+  else
+   if [ "$old" = 1 ]; then cp "$tmp.old" "$F"; else rm -f "$F"; fi
+   /etc/init.d/firewall reload >/dev/null 2>&1
+   reply 0 'Firewall error; rollback attempted'
+  fi;;
+ *) exit 1;;
+esac

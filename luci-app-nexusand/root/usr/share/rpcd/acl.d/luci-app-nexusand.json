@@ -1,0 +1,78 @@
+{
+  "luci-app-nexusand": {
+    "description": "Grant UCI and RPC access to LuCI app NEXUS-AND",
+    "read": {
+      "file": {
+        "/usr/bin/nexusand": [
+          "exec"
+        ]
+      },
+      "ubus": {
+        "nexusand": [
+          "state",
+          "state_wait",
+          "config",
+          "system_info",
+          "logs",
+          "log_text",
+          "usage",
+          "refresh"
+        ],
+        "nexusand.installer": [
+          "read",
+          "input",
+          "stop"
+        ],
+        "luci-rpc": [
+          "getDHCPLeases",
+          "getHostHints"
+        ],
+        "network.interface": [
+          "dump"
+        ],
+        "iwinfo": [
+          "devices",
+          "info",
+          "assoclist"
+        ],
+        "nexusand.access": [
+          "state"
+        ],
+        "nexusand.overview": [
+          "read"
+        ]
+      },
+      "uci": [
+        "dhcp",
+        "firewall",
+        "nexusand",
+        "network"
+      ]
+    },
+    "write": {
+      "cgi-io": [
+        "upload"
+      ],
+      "file": {
+        "/tmp/nexusand-import.conf": [
+          "write"
+        ]
+      },
+      "ubus": {
+        "file": [
+          "remove"
+        ],
+        "nexusand": [
+          "import_config"
+        ],
+        "nexusand.access": [
+          "set",
+          "disable_offload"
+        ]
+      },
+      "uci": [
+        "nexusand"
+      ]
+    }
+  }
+}

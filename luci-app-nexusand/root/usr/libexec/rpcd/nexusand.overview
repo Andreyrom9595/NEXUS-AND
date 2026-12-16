@@ -1,0 +1,31 @@
+#!/bin/sh
+. /usr/share/libubox/jshn.sh
+case "$1:$2" in
+ list:) echo '{"read":{}}'; exit 0;;
+ call:read) ;;
+ *) exit 1;;
+esac
+json_init
+read -r _ u n s idle wait irq soft steal rest < /proc/stat
+json_add_double cpu_total "$((u+n+s+idle+wait+irq+soft+steal))"
+json_add_double cpu_idle "$((idle+wait))"
+read -r up rest < /proc/uptime
+json_add_int uptime "${up%%.*}"
+set -- $(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{print t,a}' /proc/meminfo)
+json_add_int mem_total "${1:-0}"
+json_add_int mem_available "${2:-0}"
+for z in /sys/class/thermal/thermal_zone*; do
+ [ -r "$z/temp" ] || continue
+ read -r temp < "$z/temp"
+ case "$temp" in ''|*[!0-9]*) continue;; esac
+ json_add_int temperature "$temp"; break
+done
+wan=$(ubus call network.interface.wan status 2>/dev/null | jsonfilter -e '@.l3_device')
+case "$wan" in ''|*[!a-zA-Z0-9_.-]*) ;; *)
+ if [ -r "/sys/class/net/$wan/statistics/rx_bytes" ]; then
+ json_add_string wan "$wan"
+ json_add_string rx "$(cat /sys/class/net/$wan/statistics/rx_bytes)"
+ json_add_string tx "$(cat /sys/class/net/$wan/statistics/tx_bytes)"
+ fi;;
+esac
+json_dump
