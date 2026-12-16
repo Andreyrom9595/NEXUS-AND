@@ -46,6 +46,7 @@ wget -O nexusand-0.0.0.apk \
 wget -O luci-app-nexusand-0.4.9.apk \
     "$BASE/luci-app-nexusand-0.4.9.apk"
 
+wget -O luci-i18n-nexusand-ru-0.4.9.apk "$BASE/luci-i18n-nexusand-ru-0.4.9.apk"
 wget -O SHA256SUMS.txt "$BASE/SHA256SUMS.txt"
 
 echo "[2/5] Verifying packages..."
@@ -70,10 +71,12 @@ echo "[4/5] Installing NEXUS-AND..."
 
 apk add --allow-untrusted \
     ./nexusand-0.0.0.apk \
-    ./luci-app-nexusand-0.4.9.apk
+    ./luci-app-nexusand-0.4.9.apk \
+    ./luci-i18n-nexusand-ru-0.4.9.apk
 
 apk info -e nexusand >/dev/null
 apk info -e luci-app-nexusand >/dev/null
+apk info -e luci-i18n-nexusand-ru >/dev/null
 
 echo "[5/5] Refreshing LuCI..."
 
