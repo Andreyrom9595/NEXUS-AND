@@ -2,7 +2,7 @@
 set -eu
 
 VERSION="0.4.9"
-BASE="https://github.com/Andreyrom9595/NEXUS-AND/releases/download/v${VERSION}"
+BASE="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/packages/${VERSION}"
 CORE="sing-box-forkop_1.14.4-r1_base_aarch64_cortex-a53.apk"
 CORE_URL="https://github.com/ushan0v/sing-box-forkop/releases/download/v1.14.4-r1"
 CORE_SHA="1c215f169a495e158491b8ff3416bc62c86dae809a9d377c720f0293ef3e674d"
