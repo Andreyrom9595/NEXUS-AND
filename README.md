@@ -104,3 +104,13 @@ NEXUS-AND — бесплатный проект с открытым исходн
 [![Поддержать разработку](https://img.shields.io/badge/ЮMoney-Поддержать-8B3FFD?style=for-the-badge)](https://yoomoney.ru/to/410015056747358)
 
 Спасибо за поддержку проекта!
+
+## 💬 Обратная связь и ваши идеи
+
+Есть идеи по улучшению NEXUS-AND? Хотите предложить новую функцию, доработку интерфейса или сообщить об ошибке?
+
+Присылайте свои предложения напрямую разработчику в Telegram.
+
+[![Telegram](https://img.shields.io/badge/Telegram-Androm9519-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/Androm9519)
+
+Каждая идея важна! Давайте развивать NEXUS-AND вместе!
