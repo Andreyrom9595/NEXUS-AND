@@ -1,3 +1,84 @@
 #!/bin/sh
+set -eu
+
+VERSION="0.4.9"
+BASE="https://github.com/Andreyrom9595/NEXUS-AND/releases/download/v${VERSION}"
+CORE="sing-box-forkop_1.14.4-r1_base_aarch64_cortex-a53.apk"
+CORE_URL="https://github.com/ushan0v/sing-box-forkop/releases/download/v1.14.4-r1"
+CORE_SHA="1c215f169a495e158491b8ff3416bc62c86dae809a9d377c720f0293ef3e674d"
+
+echo "================================"
+echo " NEXUS-AND ${VERSION} Installer"
+echo "================================"
+
+[ "$(id -u)" = "0" ] || exit 1
+
+if [ ! -f /etc/openwrt_release ]; then
+    echo "ERROR: OpenWrt required"
+    exit 1
+fi
+
+. /etc/openwrt_release
+
+if [ "$DISTRIB_RELEASE" != "25.12.4" ] ||
+   [ "$DISTRIB_ARCH" != "aarch64_cortex-a53" ] ||
+   [ "$DISTRIB_TARGET" != "mediatek/filogic" ]; then
+    echo "ERROR: Unsupported OpenWrt platform"
+    exit 1
+fi
+
+command -v apk >/dev/null
+
+WORK="$(mktemp -d /tmp/nexusand.XXXXXX)"
+trap 'rm -rf "$WORK"' EXIT
+cd "$WORK"
+
+echo "[1/5] Downloading packages..."
+
+wget -O nexusand-0.0.0.apk \
+    "$BASE/nexusand-0.0.0.apk"
+
+wget -O luci-app-nexusand-0.4.9.apk \
+    "$BASE/luci-app-nexusand-0.4.9.apk"
+
+wget -O SHA256SUMS.txt "$BASE/SHA256SUMS.txt"
+
+echo "[2/5] Verifying packages..."
+
+sha256sum -c SHA256SUMS.txt
+
+echo "[3/5] Checking sing-box..."
+
+if ! apk info -e sing-box-forkop >/dev/null 2>&1 ||
+   ! sing-box version | grep -q '^sing-box version 1\.14\.4-r1$'; then
+
+    wget -O "$CORE" "$CORE_URL/$CORE"
+    printf '%s  %s\n' "$CORE_SHA" "$CORE" | sha256sum -c -
+
+    apk update
+    apk add --allow-untrusted "./$CORE"
+else
+    apk update
+fi
+
+echo "[4/5] Installing NEXUS-AND..."
+
+apk add --allow-untrusted \
+    ./nexusand-0.0.0.apk \
+    ./luci-app-nexusand-0.4.9.apk
+
+echo "[5/5] Refreshing LuCI..."
+
+rm -f /tmp/luci-indexcache*
+rm -rf /tmp/luci-modulecache
+
+if [ -x /etc/init.d/uhttpd ]; then
+    /etc/init.d/uhttpd restart
+fi
+
+echo "================================"
+echo " NEXUS-AND installed successfully"
+echo " Version: ${VERSION}"
+echo "================================"#!/bin/sh
 echo "NEXUS-AND: development source only; installation disabled" >&2
 exit 1
