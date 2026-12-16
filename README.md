@@ -1,5 +1,7 @@
 # ⚡ NEXUS-AND
 
+[![Официальный сайт](https://img.shields.io/badge/NEXUS--AND-Официальный_сайт-8B5CF6?style=for-the-badge)](https://andreyrom9595.github.io/NEXUS-AND/)\n
+
 **Твой роутер. Твои правила.**
 
 Современный центр управления сетью, VPN и подключёнными устройствами для OpenWrt.
