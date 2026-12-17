@@ -29,10 +29,6 @@ fi
 
 command -v apk >/dev/null
 
-if apk info -e forkop >/dev/null 2>&1 || apk info -e luci-app-forkop >/dev/null 2>&1; then
-    echo "ERROR: Original Forkop is installed. Back up your configuration before migration."
-    exit 1
-fi
 
 WORK="$(mktemp -d /tmp/nexusand.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
@@ -53,6 +49,33 @@ echo "[2/5] Verifying packages..."
 
 wget -O "$CORE" "$CORE_URL/$CORE"
 sha256sum -c SHA256SUMS.txt
+
+if apk info -e forkop >/dev/null 2>&1 || apk info -e luci-app-forkop >/dev/null 2>&1; then
+    echo "Original Forkop detected."
+    BACKUP="/root/forkop-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
+    sysupgrade -b "$BACKUP"
+    test -s "$BACKUP"
+    gzip -t "$BACKUP"
+    echo "Backup saved: $BACKUP"
+    echo "Replace Forkop with NEXUS-AND? [y/N]"
+    read -r ANSWER
+    case "$ANSWER" in
+        y|Y|yes|YES) ;;
+        *) echo "Installation cancelled."; exit 1 ;;
+    esac
+    apk update
+    apk add --simulate --allow-untrusted ./*.apk
+    if [ -x /etc/init.d/forkop ]; then
+        /etc/init.d/forkop stop
+        /etc/init.d/forkop disable
+    fi
+    for PKG in luci-i18n-forkop-ru luci-app-forkop forkop; do
+        if apk info -e "$PKG" >/dev/null 2>&1; then
+            apk del "$PKG"
+        fi
+    done
+    echo "Original Forkop removed."
+fi
 
 echo "[3/5] Checking sing-box..."
 
