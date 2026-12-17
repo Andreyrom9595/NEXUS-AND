@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "project": "NEXUS-AND",
+  "channel": "beta",
+  "version": "0.6.9",
+  "published": "2026-12-17T18:20:46.596341+00:00",
+  "notes": "NEXUS-AND 0.6.9 Beta: Update Center, Stable/Beta channels, signed updates."
+}
