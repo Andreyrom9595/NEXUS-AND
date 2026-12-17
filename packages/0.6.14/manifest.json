@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "project": "NEXUS-AND",
+  "channel": "beta",
+  "version": "0.6.14",
+  "created": "2026-12-17T20:14:12.011735+00:00",
+  "openwrt_series": "25.12",
+  "architecture": "aarch64",
+  "target": "mediatek/filogic",
+  "packages": [
+    {
+      "name": "luci-app-nexusand",
+      "file": "luci-app-nexusand-0.6.14.apk",
+      "version": "0.6.14",
+      "size": 1209820,
+      "sha256": "fc50e060b520a33d1fb01715ef8754db4184d2b78301ee8bcaca29aa8e1c8a99"
+    },
+    {
+      "name": "luci-i18n-nexusand-ru",
+      "file": "luci-i18n-nexusand-ru-0.6.14.apk",
+      "version": "0.6.14",
+      "size": 22566,
+      "sha256": "d7d03a3158c344a56c79712b95756393573e101b9a9437ca2946761a8ab88075"
+    }
+  ]
+}
