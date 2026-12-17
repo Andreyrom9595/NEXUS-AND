@@ -2,7 +2,7 @@
   "schema": 1,
   "project": "NEXUS-AND",
   "channel": "beta",
-  "version": "0.6.11",
-  "published": "2026-12-17T19:15:56.236948+00:00",
-  "notes": "NEXUS-AND 0.6.11 Beta: OpenWrt compatibility fix, operation states and update locking."
+  "version": "0.6.13",
+  "published": "2026-12-17T19:50:11.439122+00:00",
+  "notes": "NEXUS-AND 0.6.13 Beta: Web interface self-update test."
 }
