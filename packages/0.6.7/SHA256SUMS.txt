@@ -1,0 +1,2 @@
+64dd3e93287bed0195cdfe2a2e146c3c98fff400c859001ec8ae4739f591afec  luci-app-nexusand-0.6.7.apk
+c24d39ee8c41d44962b51c7efa412425c1ebb4581721b7b5cd0b0acddabfac61  luci-i18n-nexusand-ru-0.6.7.apk
