@@ -463,6 +463,8 @@ function reload_firewall() {
 // Reloaded whenever the loaded chain disagrees with the file, so a failed or foreign reload
 // is corrected too.
 function sync_firewall(clear) {
+    if (fs.stat("/etc/init.d/forkop") != null)
+        return;
     let wanted = clear ? "" : firewall_include_text();
     let current = fs.readfile(paths.firewall_include) ?? "";
     let file_changed = current != wanted;

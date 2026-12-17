@@ -11,7 +11,7 @@ ifeq ($(NEXUSAND_RELEASE_VERSION_VALID),)
 $(error NEXUSAND_PACKAGE_VERSION and NEXUSAND_VERSION must use x.y.z format)
 endif
 
-PKG_VERSION:=0.5.0
+PKG_VERSION:=0.5.3
 PKG_RELEASE:=
 PKG_PO_VERSION:=$(PKG_VERSION)
 
@@ -28,8 +28,8 @@ PKG_LICENSE:=GPL-2.0-or-later
 LUCI_LANGUAGES:=en ru
 
 define Build/Prepare/$(PKG_NAME)
-	sed -i -e 's/__COMPILED_VERSION_VARIABLE__/0.5.0/g' $(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/nexusand/main.js
-	cp $(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/nexusand/main.js $(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/nexusand/main_050.js
+	sed -i -e 's/__COMPILED_VERSION_VARIABLE__/0.5.3/g' $(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/nexusand/main.js
+	cp $(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/nexusand/main.js $(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/nexusand/main_053.js
 endef
 
 include $(TOPDIR)/feeds/luci/luci.mk

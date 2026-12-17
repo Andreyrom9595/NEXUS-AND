@@ -1,10 +1,10 @@
 #!/bin/sh
 set -eu
 
-VERSION="0.5.0"
-BASE="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/packages/${VERSION}"
+VERSION="0.5.3"
+BASE="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/compat-test/packages/${VERSION}"
 CORE="sing-box-forkop_1.14.4-r1_base_aarch64_cortex-a53.apk"
-CORE_URL="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/packages/${VERSION}"
+CORE_URL="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/compat-test/packages/${VERSION}"
 CORE_SHA="1c215f169a495e158491b8ff3416bc62c86dae809a9d377c720f0293ef3e674d"
 
 echo "================================"
@@ -36,13 +36,13 @@ cd "$WORK"
 
 echo "[1/5] Downloading packages..."
 
-wget -O nexusand-0.0.0.apk \
-    "$BASE/nexusand-0.0.0.apk"
+wget -O nexusand-0.5.1.apk \
+    "$BASE/nexusand-0.5.1.apk"
 
-wget -O luci-app-nexusand-0.5.0.apk \
-    "$BASE/luci-app-nexusand-0.5.0.apk"
+wget -O luci-app-nexusand-0.5.3.apk \
+    "$BASE/luci-app-nexusand-0.5.3.apk"
 
-wget -O luci-i18n-nexusand-ru-0.5.0.apk "$BASE/luci-i18n-nexusand-ru-0.5.0.apk"
+wget -O luci-i18n-nexusand-ru-0.5.3.apk "$BASE/luci-i18n-nexusand-ru-0.5.3.apk"
 wget -O SHA256SUMS.txt "$BASE/SHA256SUMS.txt"
 
 echo "[2/5] Verifying packages..."
@@ -50,31 +50,9 @@ echo "[2/5] Verifying packages..."
 wget -O "$CORE" "$CORE_URL/$CORE"
 sha256sum -c SHA256SUMS.txt
 
-if apk info -e forkop >/dev/null 2>&1 || apk info -e luci-app-forkop >/dev/null 2>&1; then
-    echo "Original Forkop detected."
-    BACKUP="/root/forkop-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
-    sysupgrade -b "$BACKUP"
-    test -s "$BACKUP"
-    gzip -t "$BACKUP"
-    echo "Backup saved: $BACKUP"
-    echo "Replace Forkop with NEXUS-AND? [y/N]"
-    read -r ANSWER
-    case "$ANSWER" in
-        y|Y|yes|YES) ;;
-        *) echo "Installation cancelled."; exit 1 ;;
-    esac
-    apk update
-    apk add --simulate --allow-untrusted ./*.apk
-    if [ -x /etc/init.d/forkop ]; then
-        /etc/init.d/forkop stop
-        /etc/init.d/forkop disable
-    fi
-    for PKG in luci-i18n-forkop-ru luci-app-forkop forkop; do
-        if apk info -e "$PKG" >/dev/null 2>&1; then
-            apk del "$PKG"
-        fi
-    done
-    echo "Original Forkop removed."
+if apk info -e forkop >/dev/null 2>&1 || apk info -e luci-app-forkop >/dev/null 2>&1 || [ -e /etc/init.d/forkop ]; then
+    echo "Forkop detected. Use compatibility test installer."
+    exit 1
 fi
 
 echo "[3/5] Checking sing-box..."
@@ -93,9 +71,9 @@ fi
 echo "[4/5] Installing NEXUS-AND..."
 
 apk add --allow-untrusted \
-    ./nexusand-0.0.0.apk \
-    ./luci-app-nexusand-0.5.0.apk \
-    ./luci-i18n-nexusand-ru-0.5.0.apk
+    ./nexusand-0.5.1.apk \
+    ./luci-app-nexusand-0.5.3.apk \
+    ./luci-i18n-nexusand-ru-0.5.3.apk
 
 apk info -e nexusand >/dev/null
 apk info -e luci-app-nexusand >/dev/null

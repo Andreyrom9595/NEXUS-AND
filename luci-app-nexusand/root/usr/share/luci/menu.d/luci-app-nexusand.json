@@ -4,7 +4,7 @@
     "order": 42,
     "action": {
       "type": "view",
-      "path": "nexusand/nexusand_050"
+      "path": "nexusand/nexusand_053"
     },
     "depends": {
 			"acl": [ "luci-app-nexusand" ],

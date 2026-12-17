@@ -219,6 +219,8 @@ function cleanup_network() {
 }
 
 function stop_runtime(keep_watcher) {
+    if (forkop_installed())
+        return false;
     let ok = true;
     if (!keep_watcher)
         watch.stop_worker();
@@ -239,6 +241,8 @@ function stop_runtime(keep_watcher) {
 }
 
 function cleanup_failed_runtime(keep_watcher) {
+    if (forkop_installed())
+        return false;
     server.sync_firewall(true);
     return stop_runtime(keep_watcher);
 }
@@ -257,6 +261,8 @@ let start_fingerprint = "";
 
 // Every step that gives up logs one error line, which the page raises as an alert.
 function start_runtime() {
+    if (forkop_installed())
+        return false;
     if (runtime.process_running()) {
         log("error", "Another sing-box process is running outside NEXUS-AND; stop it before starting NEXUS-AND");
         return false;
@@ -340,7 +346,16 @@ function nexusand_running() {
     return health.nexusand_running(RT_TABLE, NFT_TABLE, FAKEIP_MARK);
 }
 
+
+function forkop_installed() {
+    return fs.stat("/etc/init.d/forkop") != null;
+}
+
 function start() {
+    if (forkop_installed()) {
+        log("warn", "Forkop compatibility mode: VPN operation disabled");
+        return 1;
+    }
     if (nexusand_running()) {
         log("info", "NEXUS-AND is already running");
         return 0;
@@ -372,6 +387,10 @@ function start() {
 }
 
 function stop() {
+    if (forkop_installed()) {
+        log("warn", "Forkop compatibility mode: VPN operation disabled");
+        return 1;
+    }
     return locked(function() {
         let active = health.sing_box_service_running() || nft_state.table_present(NFT_TABLE);
         if (active)
@@ -392,6 +411,8 @@ function stop() {
 
 // Called by the crash watcher once procd gave up on sing-box.
 function crash_cleanup(exit_code) {
+    if (forkop_installed())
+        return 0;
     return locked(function() {
         if (fs.stat(paths.planned_stop) != null || nexusand_running())
             return 0;
@@ -415,6 +436,8 @@ function abort_reload(reason, runtime_touched) {
 }
 
 function restart_runtime() {
+    if (forkop_installed())
+        return false;
     log("info", "NEXUS-AND is not fully running; restarting it");
     if (!stop_runtime())
         return false;
@@ -425,6 +448,8 @@ function restart_runtime() {
 }
 
 function capture(active) {
+    if (forkop_installed())
+        return false;
     return exec.ok(nft.capture_command(active));
 }
 
@@ -449,6 +474,8 @@ function crash_reason(pid) {
 // capture pauses, as during a reload. An action holding the lifecycle lock owns the runtime,
 // so neither step waits for one.
 function crash_pause(pid) {
+    if (forkop_installed())
+        return 0;
     let owner = common.own_pid();
     if (!lock.acquire(paths.lock, owner))
         return 0;
@@ -463,6 +490,8 @@ function crash_pause(pid) {
 }
 
 function crash_resume() {
+    if (forkop_installed())
+        return 0;
     if (!wait_ready(0, 1, false))
         return 0;
     let owner = common.own_pid();
@@ -481,6 +510,8 @@ function crash_resume() {
 // netifd flushes every ip rule as it starts and a device going down takes its routes: after a
 // network restart the core and its table run with nothing routing to them.
 function restore_routing() {
+    if (forkop_installed())
+        return false;
     let owner = common.own_pid();
     if (!lock.acquire(paths.lock, owner))
         return false;
@@ -513,6 +544,8 @@ function reload_announcement(reason, forced) {
 // configuration leaves the running one as it was. Reasons other than a config change or a
 // queued reload also reload sing-box.
 function reload_runtime(reason) {
+    if (forkop_installed())
+        return 1;
     let forced = reason != "on_config_change" && reason != "pending";
     log("info", reload_announcement(reason, forced));
     if (!migrate_restored_config() || !validate())
@@ -592,6 +625,10 @@ function reload_runtime(reason) {
 }
 
 function reload(reason) {
+    if (forkop_installed()) {
+        log("warn", "Forkop compatibility mode: VPN operation disabled");
+        return 1;
+    }
     return locked(() => reload_runtime(reason ?? ""));
 }
 
@@ -600,6 +637,10 @@ function reload(reason) {
 const AUTOSTART_PRIORITY = constants.NEXUSAND_START_PRIORITY;
 
 function enable() {
+    if (forkop_installed()) {
+        log("warn", "Forkop compatibility mode: VPN operation disabled");
+        return 1;
+    }
     let link = paths.rc_dir + "/S" + AUTOSTART_PRIORITY + "nexusand";
     common.ensure_dir(paths.rc_dir);
     fs.unlink(link);

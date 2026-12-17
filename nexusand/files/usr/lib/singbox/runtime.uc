@@ -17,6 +17,8 @@ function settings() {
 // NEXUS-AND starts sing-box itself; the core's own autostart would start it without the rules
 // around it.
 function configure_service() {
+    if (fs.stat("/etc/init.d/forkop") != null)
+        die("Forkop compatibility mode: shared sing-box configuration is protected");
     if (!uci.exists("sing-box.main") && !uci.set_section("sing-box.main", "sing-box"))
         die("Failed to create the sing-box service section in /etc/config/sing-box");
 
@@ -98,6 +100,8 @@ function check(text) {
 // The file is written only once the core accepted it. Returns whether it changed; a start
 // checks it regardless, since the core may have been replaced.
 function write_config(checked) {
+    if (fs.stat("/etc/init.d/forkop") != null)
+        die("Forkop compatibility mode: configuration write blocked");
     let values = settings();
     let path = singbox_constants.config_path(values);
     if (path == "")

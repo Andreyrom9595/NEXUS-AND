@@ -197,6 +197,13 @@ function help() {
 
 function main(argv, lib) {
     library.set_dir(lib);
+    if (require("fs").stat("/etc/init.d/forkop") != null) {
+        let blocked = ["import_config", "import_config_check", "report", "start", "stop", "restart", "reload", "enable", "uninstall", "clash_api", "clash_summary", "show_sing_box_config", "service_action_async", "service_action_worker", "installer_start", "installer_run", "initd_start", "initd_stop", "initd_restart", "initd_reload", "initd_wan_up", "initd_retry_start", "sing_box_watch", "sync_rule_sets"];
+        if (index(blocked, argv[0]) >= 0) {
+            warn("Forkop compatibility mode: operation disabled\n");
+            return 1;
+        }
+    }
     let command = COMMANDS[argv[0] ?? ""];
     if (command == null) {
         help();

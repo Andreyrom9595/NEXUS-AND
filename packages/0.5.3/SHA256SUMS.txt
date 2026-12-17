@@ -1,0 +1,4 @@
+f47f98f0c6e45a441e84660dcae763cd15dde03c888f4854f04ad8bd9f991b34  luci-app-nexusand-0.5.3.apk
+aad75560dcbdca66fa1663984ef998af3b0d79d250d52123af2cd50ce8cda4ae  luci-i18n-nexusand-ru-0.5.3.apk
+ec0896357fe293107f69aa56d5009d58903f6f529d36fe3bb4b9f8a51fe3226e  nexusand-0.5.1.apk
+1c215f169a495e158491b8ff3416bc62c86dae809a9d377c720f0293ef3e674d  sing-box-forkop_1.14.4-r1_base_aarch64_cortex-a53.apk

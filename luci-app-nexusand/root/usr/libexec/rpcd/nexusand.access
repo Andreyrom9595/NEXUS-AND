@@ -21,6 +21,9 @@ case "$2" in
   if hardware; then json_add_boolean hardware 1; else json_add_boolean hardware 0; fi
   json_dump;;
  set)
+  if [ -e /etc/init.d/forkop ]; then
+   reply 0 "Forkop compatibility mode: device blocking disabled"; exit 0
+  fi
   read -r input; json_load "$input" || { reply 0 'Invalid JSON'; exit 0; }
   json_get_var mac mac; json_get_var blocked blocked
   mac=$(printf '%s' "$mac" | tr A-F a-f)

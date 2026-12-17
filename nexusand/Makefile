@@ -4,14 +4,14 @@ PKG_NAME:=nexusand
 
 NEXUSAND_SOURCE_VERSION:=$(or $(NEXUSAND_PACKAGE_VERSION),$(NEXUSAND_VERSION))
 NEXUSAND_HAS_RELEASE_VERSION:=$(if $(filter dev,$(NEXUSAND_SOURCE_VERSION)),,$(NEXUSAND_SOURCE_VERSION))
-NEXUSAND_COMPILED_VERSION:=$(if $(NEXUSAND_HAS_RELEASE_VERSION),$(NEXUSAND_SOURCE_VERSION),$(or $(NEXUSAND_SOURCE_VERSION),dev))
+NEXUSAND_COMPILED_VERSION:=0.5.1
 NEXUSAND_RELEASE_VERSION_VALID:=$(if $(NEXUSAND_HAS_RELEASE_VERSION),$(shell printf '%s\n' '$(NEXUSAND_SOURCE_VERSION)' | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$' && printf '1'),1)
 
 ifeq ($(NEXUSAND_RELEASE_VERSION_VALID),)
 $(error NEXUSAND_PACKAGE_VERSION and NEXUSAND_VERSION must use x.y.z format)
 endif
 
-PKG_VERSION:=$(or $(NEXUSAND_HAS_RELEASE_VERSION),0.0.0)
+PKG_VERSION:=0.5.1
 PKG_RELEASE:=
 
 PKG_MAINTAINER:=ushan0v <ushan0v@users.noreply.github.com>
@@ -24,7 +24,7 @@ define Package/nexusand
 	CATEGORY:=Network
 	DEPENDS:=+ca-bundle +ucode +ucode-mod-fs +ucode-mod-resolv +ucode-mod-socket +ucode-mod-ubus +ucode-mod-uloop +ucode-mod-uci +uclient-fetch +kmod-nft-tproxy +nftables +kmod-nft-nat +ip +sing-box-forkop
 	TITLE:=NEXUS-AND backend service
-	URL:=https://github.com/Andreyrom9595/NEXUS-AND
+	URL:=https://github.com/ushan0v/forkop
 	PKGARCH:=all
 endef
 
@@ -75,8 +75,8 @@ define Package/nexusand/install
 	$(INSTALL_DIR) $(1)/usr/lib/nexusand
 	$(CP) ./files/usr/lib/. $(1)/usr/lib/nexusand/
 
-	$(INSTALL_DIR) $(1)/usr/share/nftables.d/chain-pre/input
-	$(INSTALL_DATA) ./files/usr/share/nftables.d/chain-pre/input/nexusand.nft $(1)/usr/share/nftables.d/chain-pre/input/nexusand.nft
+	$(INSTALL_DIR) $(1)/usr/share/nexusand
+	$(INSTALL_DATA) ./files/usr/share/nftables.d/chain-pre/input/nexusand.nft $(1)/usr/share/nexusand/nexusand.nft
 
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./files/lib/upgrade/keep.d/nexusand $(1)/lib/upgrade/keep.d/nexusand

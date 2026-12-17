@@ -33,6 +33,10 @@ function exists(path) {
 // fw4 reads /usr/share/nftables.d only while it builds its ruleset, so the shipped input accept
 // stays out of a running firewall until something reloads it.
 function load_firewall_input_include() {
+    if (exists("/etc/init.d/forkop"))
+        return;
+    if (!common.write_file_atomic(paths.firewall_input_include, fs.readfile("/usr/share/nexusand/nexusand.nft") ?? ""))
+        return;
     if (!exists(paths.firewall_input_include) || !exists(paths.firewall_init))
         return;
     let chain = exec.output([ "nft", "list", "chain", "inet", "fw4", "input" ]);
@@ -52,6 +56,8 @@ function restart_state_service() {
 
 // What the core kept for NEXUS-AND: the cache file with its lists, and the dashboard it downloaded.
 function remove_core_files() {
+    if (exists("/etc/init.d/forkop"))
+        return;
     let cache = common.option(uci.get_all("nexusand", "settings"), "cache_path", "") || paths.cache;
     let workdir = uci.get("sing-box.main.workdir") || paths.core_workdir;
     if (substr(cache, 0, 1) == "/") {
@@ -81,7 +87,7 @@ function prerm(action) {
     bytecode.invalidate_validation_stamp();
     if (upgrade)
         return 0;
-    let name_removed = require("nft.apply").remove_rt_table_entry();
+    let name_removed = exists("/etc/init.d/forkop") || require("nft.apply").remove_rt_table_entry();
     for (let path in paths.runtime)
         common.remove_tree(path);
     remove_core_files();
@@ -94,6 +100,11 @@ function postinst() {
     exec.log("info", "Installed NEXUS-AND " + constants.NEXUSAND_VERSION);
     bytecode.invalidate_validation_stamp();
     restart_state_service();
+    if (exists("/etc/init.d/forkop")) {
+        fs.unlink(paths.was_running);
+        exec.ok([ paths.init, "disable" ]);
+        return 0;
+    }
     load_firewall_input_include();
     if (!exists(paths.was_running))
         return 0;
