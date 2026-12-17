@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-VERSION="0.4.9"
+VERSION="0.5.0"
 BASE="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/packages/${VERSION}"
 CORE="sing-box-forkop_1.14.4-r1_base_aarch64_cortex-a53.apk"
 CORE_URL="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/packages/${VERSION}"
@@ -20,7 +20,7 @@ fi
 
 . /etc/openwrt_release
 
-if [ "$DISTRIB_RELEASE" != "25.12.4" ] ||
+if [ "${DISTRIB_RELEASE%.*}" != "25.12" ] ||
    [ "$DISTRIB_ARCH" != "aarch64_cortex-a53" ] ||
    [ "$DISTRIB_TARGET" != "mediatek/filogic" ]; then
     echo "ERROR: Unsupported OpenWrt platform"
@@ -43,10 +43,10 @@ echo "[1/5] Downloading packages..."
 wget -O nexusand-0.0.0.apk \
     "$BASE/nexusand-0.0.0.apk"
 
-wget -O luci-app-nexusand-0.4.9.apk \
-    "$BASE/luci-app-nexusand-0.4.9.apk"
+wget -O luci-app-nexusand-0.5.0.apk \
+    "$BASE/luci-app-nexusand-0.5.0.apk"
 
-wget -O luci-i18n-nexusand-ru-0.4.9.apk "$BASE/luci-i18n-nexusand-ru-0.4.9.apk"
+wget -O luci-i18n-nexusand-ru-0.5.0.apk "$BASE/luci-i18n-nexusand-ru-0.5.0.apk"
 wget -O SHA256SUMS.txt "$BASE/SHA256SUMS.txt"
 
 echo "[2/5] Verifying packages..."
@@ -71,8 +71,8 @@ echo "[4/5] Installing NEXUS-AND..."
 
 apk add --allow-untrusted \
     ./nexusand-0.0.0.apk \
-    ./luci-app-nexusand-0.4.9.apk \
-    ./luci-i18n-nexusand-ru-0.4.9.apk
+    ./luci-app-nexusand-0.5.0.apk \
+    ./luci-i18n-nexusand-ru-0.5.0.apk
 
 apk info -e nexusand >/dev/null
 apk info -e luci-app-nexusand >/dev/null

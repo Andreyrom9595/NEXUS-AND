@@ -9796,7 +9796,7 @@ function onlyLink(sectionId, clients, context) {
 }
 function renderDetailsContent(sectionId, clients, context) {
   const children2 = [];
-  const profiles = usesProfile(getProtocol(sectionId));
+  const profiles2 = usesProfile(getProtocol(sectionId));
   const entries = detailsEntries(sectionId, clients);
   if (!entries.length) {
     children2.push(
@@ -9812,14 +9812,14 @@ function renderDetailsContent(sectionId, clients, context) {
         "div",
         { class: "fkp-details__clients" },
         entries.map(
-          (client) => profiles ? renderProfileDetails(sectionId, client, context.issued || {}) : renderClientDetails(sectionId, client, context)
+          (client) => profiles2 ? renderProfileDetails(sectionId, client, context.issued || {}) : renderClientDetails(sectionId, client, context)
         )
       )
     );
   }
   return textE(
     "div",
-    { class: profiles ? "fkp-details fkp-details--profiles" : "fkp-details" },
+    { class: profiles2 ? "fkp-details fkp-details--profiles" : "fkp-details" },
     children2
   );
 }
@@ -17441,6 +17441,39 @@ var assoc3 = rpc.declare({ object: "iwinfo", method: "assoclist", params: ["devi
 var accessState = rpc.declare({ object: "nexusand.access", method: "state", expect: { "": {} } });
 var accessSet = rpc.declare({ object: "nexusand.access", method: "set", params: ["mac", "blocked"], expect: { "": {} } });
 var changing = false;
+var editing = false;
+var profileKey = "nexusand-device-profiles-v1";
+var icons = ["\u{1F4BB}", "\u{1F4F1}", "\u{1F4FA}", "\u{1F3AE}", "\u{1F5A8}\uFE0F", "\u{1F310}"];
+function profiles() {
+  try {
+    const data = JSON.parse(localStorage.getItem(profileKey) || "{}");
+    return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  } catch {
+    return {};
+  }
+}
+function editProfile(mac, fallback, current) {
+  editing = true;
+  try {
+    const name = window.prompt(_("Device name"), current?.name || fallback);
+    if (name === null) return;
+    const icon = window.prompt(_("Device icon") + ": " + icons.join(" "), current?.icon || icons[0]);
+    if (icon === null) return;
+    if (!icons.includes(icon)) {
+      window.alert(_("Invalid device icon"));
+      return;
+    }
+    const data = profiles();
+    if (name.trim()) data[mac] = { name: name.trim().slice(0, 80), icon };
+    else delete data[mac];
+    localStorage.setItem(profileKey, JSON.stringify(data));
+  } catch {
+    window.alert(_("Could not save device profile"));
+  } finally {
+    editing = false;
+    void refresh2();
+  }
+}
 var panel2;
 var timer2;
 var samples = /* @__PURE__ */ new Map();
@@ -17456,7 +17489,7 @@ function render7() {
   return panel2;
 }
 async function refresh2() {
-  if (changing) return;
+  if (changing || editing) return;
   if (!panel2?.isConnected || panel2.offsetParent === null || document.hidden) {
     samples.clear();
     return;
@@ -17476,6 +17509,7 @@ async function refresh2() {
     const blocked = new Set(access2?.macs || []);
     const next = /* @__PURE__ */ new Map();
     const now = Date.now();
+    const savedProfiles = profiles();
     const table = el2("table");
     table.className = "table";
     const head = el2("tr");
@@ -17485,7 +17519,9 @@ async function refresh2() {
     const rows = local.order.filter((ip) => ip !== "@system").map((ip) => ({ ip, mac: macs.get(ip) || "", name: local.names[ip] || ip }));
     for (const mac of wifi2.keys()) if (!rows.some((row2) => row2.mac === mac)) rows.push({ ip: "\u2014", mac, name: "Wi-Fi \u043A\u043B\u0438\u0435\u043D\u0442" });
     for (const mac of blocked) if (!rows.some((row2) => row2.mac === mac)) rows.push({ ip: "\u2014", mac, name: "\u0421\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u043E\u0435 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u043E" });
+    for (const mac of Object.keys(savedProfiles)) if (/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac) && !rows.some((row2) => row2.mac === mac)) rows.push({ ip: "\u2014", mac, name: mac });
     for (const row2 of rows) {
+      const profile = savedProfiles[row2.mac];
       const w = wifi2.get(row2.mac);
       const tr = el2("tr");
       let speed = "\u2014";
@@ -17501,7 +17537,14 @@ async function refresh2() {
         }
       }
       const matches = sections.flatMap((s) => ["fully_routed_ips", "source_ip_cidr"].filter((key) => normalizeOptionValues(s[key]).some((v) => v === row2.ip || v === `${row2.ip}/32`)).map((key) => `${s.label || s[".name"]} (${key === "fully_routed_ips" ? "\u0432\u0435\u0441\u044C \u0442\u0440\u0430\u0444\u0438\u043A" : "\u0443\u0441\u043B\u043E\u0432\u0438\u044F"})`));
-      for (const value of [row2.name, row2.ip, row2.mac || "\u2014", w ? `Wi-Fi \xB7 ${w.radio}` : "\u0418\u0437\u0432\u0435\u0441\u0442\u043D\u044B\u0439 \u043A\u043B\u0438\u0435\u043D\u0442", w?.client.signal == null ? "\u2014" : `${w.client.signal} dBm`, speed, matches.join(", ") || "\u2014"]) tr.append(el2("td", value));
+      for (const value of [profile?.name ? `${profile.icon || ""} ${profile.name}` : row2.name, row2.ip, row2.mac || "\u2014", w ? `Wi-Fi \xB7 ${w.radio} \xB7 ${_("Online")}` : _("Presence unknown"), w?.client.signal == null ? "\u2014" : `${w.client.signal} dBm`, speed, matches.join(", ") || "\u2014"]) tr.append(el2("td", value));
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "cbi-button";
+      edit.textContent = _("Edit device profile");
+      edit.disabled = !/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(row2.mac);
+      edit.onclick = () => editProfile(row2.mac, row2.name, profile);
+      tr.children[0].append(el2("div"), edit);
       const cell = el2("td");
       const isBlocked = blocked.has(row2.mac);
       const btn = document.createElement("button");
@@ -17536,7 +17579,7 @@ async function refresh2() {
     const wrap = el2("div");
     wrap.style.overflowX = "auto";
     wrap.append(table);
-    panel2.replaceChildren(el2("h3", "\u0423\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430 \u0441\u0435\u0442\u0438"), settings, el2("p", "Wi-Fi: \u0442\u0435\u043A\u0443\u0449\u0438\u0435 \u0430\u0441\u0441\u043E\u0446\u0438\u0430\u0446\u0438\u0438. \u041E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438 DHCP/host hints \u043D\u0435 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044E\u0442 \u043E\u043D\u043B\u0430\u0439\u043D. \u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u2014 \u043F\u043E \u0441\u0447\u0451\u0442\u0447\u0438\u043A\u0430\u043C Wi-Fi, \u043D\u0435 \u0442\u043E\u043B\u044C\u043A\u043E \u0438\u043D\u0442\u0435\u0440\u043D\u0435\u0442."), wrap, el2("p", "\u041F\u0440\u0430\u0432\u0438\u043B\u0430: \u043F\u043E\u043A\u0430\u0437\u0430\u043D\u044B \u0442\u043E\u0447\u043D\u044B\u0435 \u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u044F IP, \u043D\u0435 \u0444\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043C\u0430\u0440\u0448\u0440\u0443\u0442. \u0414\u043B\u044F \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u043E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0421\u0435\u043A\u0446\u0438\u0438 \u2192 \u0412\u0435\u0441\u044C \u0442\u0440\u0430\u0444\u0438\u043A \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430; \u0437\u0430\u043A\u0440\u0435\u043F\u0438\u0442\u0435 IP \u0432 DHCP."));
+    panel2.replaceChildren(el2("h3", "Smart Devices"), el2("p", _("Device profiles are saved in this browser only.")), settings, el2("p", "Wi-Fi: \u0442\u0435\u043A\u0443\u0449\u0438\u0435 \u0430\u0441\u0441\u043E\u0446\u0438\u0430\u0446\u0438\u0438. \u041E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438 DHCP/host hints \u043D\u0435 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044E\u0442 \u043E\u043D\u043B\u0430\u0439\u043D. \u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u2014 \u043F\u043E \u0441\u0447\u0451\u0442\u0447\u0438\u043A\u0430\u043C Wi-Fi, \u043D\u0435 \u0442\u043E\u043B\u044C\u043A\u043E \u0438\u043D\u0442\u0435\u0440\u043D\u0435\u0442."), wrap, el2("p", "\u041F\u0440\u0430\u0432\u0438\u043B\u0430: \u043F\u043E\u043A\u0430\u0437\u0430\u043D\u044B \u0442\u043E\u0447\u043D\u044B\u0435 \u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u044F IP, \u043D\u0435 \u0444\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043C\u0430\u0440\u0448\u0440\u0443\u0442. \u0414\u043B\u044F \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u043E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0421\u0435\u043A\u0446\u0438\u0438 \u2192 \u0412\u0435\u0441\u044C \u0442\u0440\u0430\u0444\u0438\u043A \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430; \u0437\u0430\u043A\u0440\u0435\u043F\u0438\u0442\u0435 IP \u0432 DHCP."));
   } catch {
     samples.clear();
     panel2.replaceChildren(el2("p", "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u0434\u0430\u043D\u043D\u044B\u0435 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 RPC \u0438 \u043F\u0440\u0430\u0432\u0430 \u0434\u043E\u0441\u0442\u0443\u043F\u0430."));

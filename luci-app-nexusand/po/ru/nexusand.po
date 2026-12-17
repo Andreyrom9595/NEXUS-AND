@@ -2908,3 +2908,21 @@ msgstr "вчера %s"
 
 msgid "Your own certificate"
 msgstr "Свой сертификат"
+
+msgid "Device icon"
+msgstr "Иконка устройства"
+
+msgid "Invalid device icon"
+msgstr "Недопустимая иконка"
+
+msgid "Could not save device profile"
+msgstr "Не удалось сохранить профиль устройства"
+
+msgid "Presence unknown"
+msgstr "Статус подключения неизвестен"
+
+msgid "Edit device profile"
+msgstr "Изменить профиль"
+
+msgid "Device profiles are saved in this browser only."
+msgstr "Профили устройств сохраняются только в этом браузере."

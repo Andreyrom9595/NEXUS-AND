@@ -6,7 +6,7 @@
 
 Современный центр управления сетью, VPN и подключёнными устройствами для OpenWrt.
 
-**Версия 0.4.9 — Clean UI**
+**Версия 0.5.0 — Smart Devices**
 
 ## 🚀 Возможности
 
@@ -29,7 +29,7 @@
 wget -O /tmp/nexusand-install.sh https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/install.sh && sh /tmp/nexusand-install.sh
 ```
 
-Поддерживаемая платформа: OpenWrt 25.12.4, MediaTek Filogic, aarch64_cortex-a53.
+Поддерживаемая платформа: OpenWrt 25.12.x, MediaTek Filogic, aarch64_cortex-a53.
 
 Автоматический установщик проходит тестирование.
 
@@ -95,7 +95,7 @@ Run on OpenWrt via SSH:
 wget -O /tmp/nexusand-install.sh https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/install.sh && sh /tmp/nexusand-install.sh
 ```
 
-Supported platform: OpenWrt 25.12.4, mediatek/filogic, aarch64_cortex-a53.
+Supported platform: OpenWrt 25.12.x, mediatek/filogic, aarch64_cortex-a53.
 
 ## 💜 Поддержать разработку
 
