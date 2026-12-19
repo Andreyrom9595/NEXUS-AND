@@ -423,7 +423,7 @@ cat "$DIR/latest.json"
 NXEND
 chmod 700 ./*.sh
 ./channel.sh stable > latest.json
-V=6.25.0
+V=6.25.1
 test "$(jsonfilter -i latest.json -e '@.version')" = "$V"
 base=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/cudy-stable/packages
 for f in manifest.json manifest.sig luci-app-nexusand-$V.apk luci-i18n-nexusand-ru-$V.apk; do
@@ -442,4 +442,4 @@ apk info -v > "$save/packages"
 rm -f /tmp/luci-indexcache*
 exec 8>&- 9>&-
 /etc/init.d/rpcd reload
-echo "Cudy 6.25.0 installed"
+echo "Cudy 6.25.1 installed"
