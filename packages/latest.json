@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "project": "NEXUS-AND",
+  "channel": "stable",
+  "board": "cudy,wbr3000uax-v1-ubootmod",
+  "version": "6.25.0",
+  "published": "2026-12-19T11:45:02.989858+00:00",
+  "notes": "NEXUS-AND 6.25 \u0421\u0442\u0430\u0431\u0438\u043b\u044c\u043d\u0430\u044f \u00b7 Cudy WBR3000UAX v1"
+}
