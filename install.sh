@@ -1,4 +1,140 @@
 #!/bin/sh
+# NEXUS-AND signed stable bootstrap v1
+set -eu
+umask 077
+die() { echo "ERROR: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "Run as root"
+for x in apk wget usign sha256sum jsonfilter; do command -v "$x" >/dev/null || die "Missing $x"; done
+. /etc/openwrt_release
+case "$DISTRIB_RELEASE" in 25.12.*) ;; *) die "OpenWrt 25.12 required";; esac
+[ "$DISTRIB_TARGET" = mediatek/filogic ] && [ "$(apk --print-arch)" = aarch64 ] || die "Unsupported platform"
+NX="$(mktemp -d /tmp/nexusand-stable.XXXXXX)"
+trap 'rm -rf "$NX"' EXIT
+base=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/packages
+cat > "$NX/release.pub" <<'KEY'
+untrusted comment: NEXUS-AND Release Signing Key
+RWQMDCZoE+Z+Qq0TsGvGMSSssbINDXPz+h3sQlFkmmcByWCFzHvCNvOI
+KEY
+get() { wget -T 30 -O "$NX/$2" "$base/$1" || die "Download failed $1"; }
+field() { jsonfilter -i "$NX/$1.json" -e "@.$2"; }
+signed() {
+ get "$1$2.json" "$2.json"
+ get "$1$2.sig" "$2.sig"
+ usign -V -m "$NX/$2.json" -x "$NX/$2.sig" -p "$NX/release.pub" || die "Signature failed"
+ [ "$(field "$2" schema)" = 1 ] && [ "$(field "$2" project)" = NEXUS-AND ] && [ "$(field "$2" channel)" = stable ] || die "Invalid stable metadata"
+}
+signed '' latest
+V="$(field latest version)"
+case "$V" in ""|*[!0-9.]*) die "Invalid version";; esac
+printf '%s\n' "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "Invalid version"
+[ "$(apk version -t "$V" 0.6.20)" != '<' ] || die "Stable too old"
+signed "$V/" manifest
+[ "$(field manifest version)" = "$V" ] && [ "$(field manifest architecture)" = aarch64 ] && [ "$(field manifest target)" = "$DISTRIB_TARGET" ] && [ "$(field manifest openwrt_series)" = 25.12 ] || die "Manifest mismatch"
+i=0
+apk info -v > "$NX/before"
+for n in luci-app-nexusand luci-i18n-nexusand-ru; do
+ f="$n-$V.apk"
+ k="packages[$i]"
+ [ "$(field manifest "$k.name")" = "$n" ] && [ "$(field manifest "$k.version")" = "$V" ] && [ "$(field manifest "$k.file")" = "$f" ] || die "Unexpected package"
+ hash="$(field manifest "$k.sha256")"
+ case "$hash" in *[!0-9a-f]*) die "Invalid checksum";; esac
+ [ "${#hash}" = 64 ] || die "Invalid checksum"
+ old="$(sed -n "s/^$n-\\([0-9].*\\)$/\\1/p" "$NX/before" | head -1)"
+ if [ -n "$old" ]; then
+  case "$(apk version -t "$V" "$old")" in '>'|'=') ;; *) die "Refusing downgrade of $n";; esac
+ fi
+ get "$V/$f" "$f"
+ [ "$(wc -c < "$NX/$f" | tr -d ' ')" = "$(field manifest "$k.size")" ] || die "Size mismatch"
+ printf '%s  %s\n' "$hash" "$NX/$f" | sha256sum -c - || die "Checksum mismatch"
+ i=$((i+1))
+done
+(
+set -- "$NX" "$V"
+#!/bin/sh
+set -eu
+umask 077
+
+fail() {
+    echo "ERROR: $*" >&2
+    exit 1
+}
+
+[ "$#" -eq 2 ] || fail "Directory and version required"
+
+DIR="$1"
+VERSION="$2"
+
+printf '%s\n' "$VERSION" |
+    grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' ||
+    fail "Invalid version"
+
+META="$(mktemp /tmp/nexusand-meta.XXXXXX)"
+trap 'rm -f "$META"' EXIT
+
+for NAME in luci-app-nexusand luci-i18n-nexusand-ru
+do
+    FILE="$DIR/$NAME-$VERSION.apk"
+
+    [ -f "$FILE" ] || fail "Package missing"
+
+    apk adbdump --format json "$FILE" > "$META" ||
+        fail "Cannot read APK metadata"
+
+    field() {
+        jsonfilter -i "$META" -e "$1"
+    }
+
+    [ "$(field '@.info.name')" = "$NAME" ] ||
+        fail "APK name mismatch"
+
+    [ "$(field '@.info.version')" = "$VERSION" ] ||
+        fail "APK version mismatch"
+
+    [ "$(field '@.info.arch')" = "noarch" ] ||
+        fail "APK architecture mismatch"
+
+    DEPS="$(field '@.info.depends[*]' | sort)"
+
+    case "$NAME" in
+        luci-app-nexusand)
+            EXPECTED="$(printf '%s\n' libc luci-base nexusand usign | sort)"
+            ;;
+        luci-i18n-nexusand-ru)
+            EXPECTED="$(printf '%s\n' libc luci-app-nexusand | sort)"
+            ;;
+    esac
+
+    [ "$DEPS" = "$EXPECTED" ] ||
+        fail "Unexpected package dependencies"
+
+    echo "METADATA OK: $NAME $VERSION"
+done
+
+echo "ALL APK METADATA VERIFIED"
+
+)
+APP="$NX/luci-app-nexusand-$V.apk"
+LANGFILE="$NX/luci-i18n-nexusand-ru-$V.apk"
+echo "Verified stable $V"
+if [ -f /etc/config/nexusand ]; then
+ mkdir -p /etc/nexusand-backup
+ chmod 700 /etc/nexusand-backup
+ save="/etc/nexusand-backup/nexusand-$(date +%Y%m%d-%H%M%S).tar.gz"
+ [ ! -e "$save" ] || die "Backup already exists"
+ tar -czf "$save" -C /etc/config nexusand
+ gzip -t "$save"
+ cp -p /etc/config/nexusand "$NX/config"
+ echo "Backup: $save"
+fi
+if apk info -e nexusand >/dev/null 2>&1 && apk info -e sing-box-forkop >/dev/null 2>&1 && sing-box version | grep -q '^sing-box version 1\.14\.4-r1$' && [ ! -e /etc/init.d/forkop ] && ! apk info -e forkop >/dev/null 2>&1; then
+ apk add --simulate --verbose --network=no --allow-untrusted "$APP" "$LANGFILE" > "$NX/plan" 2>&1 || { cat "$NX/plan"; die "Simulation failed"; }
+ cat "$NX/plan"
+ awk '/^\([0-9]+\/[0-9]+\)/ {if ($2 !~ /^(Installing|Upgrading|Reinstalling)$/ || $3 !~ /^(luci-app-nexusand|luci-i18n-nexusand-ru)$/) exit 1}' "$NX/plan" || die "Unexpected APK transaction"
+ apk add --network=no --allow-untrusted "$APP" "$LANGFILE"
+else
+(
+readonly NX_STABLE_APP="$APP" NX_STABLE_LANG="$LANGFILE"
+#!/bin/sh
 set -eu
 
 VERSION="0.5.0"
@@ -64,7 +200,7 @@ if apk info -e forkop >/dev/null 2>&1 || apk info -e luci-app-forkop >/dev/null 
         *) echo "Installation cancelled."; exit 1 ;;
     esac
     apk update
-    apk add --simulate --allow-untrusted ./*.apk
+    apk add --simulate --allow-untrusted ./nexusand-0.0.0.apk "./$CORE" "$NX_STABLE_APP" "$NX_STABLE_LANG"
     if [ -x /etc/init.d/forkop ]; then
         /etc/init.d/forkop stop
         /etc/init.d/forkop disable
@@ -91,26 +227,26 @@ else
 fi
 
 echo "[4/5] Installing NEXUS-AND..."
-
-apk add --allow-untrusted \
-    ./nexusand-0.0.0.apk \
-    ./luci-app-nexusand-0.5.0.apk \
-    ./luci-i18n-nexusand-ru-0.5.0.apk
-
+apk add --simulate --allow-untrusted ./nexusand-0.0.0.apk "$NX_STABLE_APP" "$NX_STABLE_LANG"
+apk add --allow-untrusted ./nexusand-0.0.0.apk "$NX_STABLE_APP" "$NX_STABLE_LANG"
 apk info -e nexusand >/dev/null
-apk info -e luci-app-nexusand >/dev/null
-apk info -e luci-i18n-nexusand-ru >/dev/null
-
-echo "[5/5] Refreshing LuCI..."
-
+)
+fi
+apk info -v > "$NX/after"
+for n in luci-app-nexusand luci-i18n-nexusand-ru; do grep -Fxq "$n-$V" "$NX/after" || die "Version mismatch $n"; done
+[ ! -f "$NX/config" ] || cmp /etc/config/nexusand "$NX/config" || die "Configuration changed. Backup: $save"
+view=/www/luci-static/resources/view/nexusand
+test -s "$view/converter.html" && test -s "$view/main_$(echo "$V" | tr -d .).js" || die "Check LuCI assets"
 rm -f /tmp/luci-indexcache*
 rm -rf /tmp/luci-modulecache
-
-if [ -x /etc/init.d/uhttpd ]; then
-    /etc/init.d/uhttpd restart
-fi
-
-echo "================================"
-echo " NEXUS-AND installed successfully"
-echo " Version: ${VERSION}"
-echo "================================"
+/etc/init.d/rpcd restart
+if [ -x /etc/init.d/uhttpd ]; then /etc/init.d/uhttpd restart; fi
+for obj in nexusand.access nexusand.update; do
+ count=0
+ until ubus list | grep -Fxq "$obj"; do
+  count=$((count+1))
+  [ "$count" -lt 10 ] || die "Installed but RPC unavailable: $obj"
+  sleep 1
+ done
+done
+echo "NEXUS-AND Stable $V OK"
