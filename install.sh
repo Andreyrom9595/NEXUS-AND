@@ -1,11 +1,20 @@
 #!/bin/sh
 set -eu
 umask 077
-case "${1:---check}" in --check) mode=check;; --install) mode=install;; *) exit 2;; esac
+export LC_ALL=C
+fail(){ echo "ERROR: $*" >&2; exit 1; }
+case "${1:---check}" in --check) mode=check;; --install) mode=install;; *) fail "Use --check or --install";; esac
 [ "$(id -u)" = 0 ]
 . /etc/openwrt_release
-[ "$(cat /tmp/sysinfo/board_name)" = cudy,wbr3000uax-v1-ubootmod ] && [ "$DISTRIB_TARGET" = mediatek/filogic ] && [ "$DISTRIB_ARCH" = aarch64_cortex-a53 ] && [ "$DISTRIB_RELEASE" = 25.12.4 ] || { echo "Unsupported Cudy"; exit 1; }
-test -s /etc/config/nexusand
+[ "$(cat /tmp/sysinfo/board_name)" = cudy,wbr3000uax-v1-ubootmod ] && [ "$DISTRIB_TARGET" = mediatek/filogic ] && [ "$DISTRIB_ARCH" = aarch64_cortex-a53 ] && [ "$(apk --print-arch)" = aarch64 ] || fail "Unsupported Cudy"
+case "$DISTRIB_RELEASE" in
+  25.12.*) patch=${DISTRIB_RELEASE#25.12.} ;;
+  *) fail "Unsupported OpenWrt series: $DISTRIB_RELEASE" ;;
+esac
+case "$patch" in ''|0*|*[!0-9]*) fail "Invalid patch version";; esac
+[ "$patch" -ge 4 ] || fail "OpenWrt 25.12.4 or later in 25.12.x required"
+
+for tool in usign jsonfilter wget sha256sum flock sysupgrade; do command -v "$tool" >/dev/null || fail "Missing $tool"; done
 state=/tmp/nexusand-update-state
 mkdir -m 700 "$state" 2>/dev/null || :
 [ ! -L "$state" ] && [ "$(LC_ALL=C ls -ldn "$state" | awk '{print $1 ":" $3}')" = drwx------:0 ] || exit 1
@@ -13,17 +22,38 @@ exec 8>"$state/launch.lock"
 flock -n 8 || exit 1
 exec 9>"$state/worker.lock"
 flock -n 9 || exit 1
-apk info -v | grep -Fxq luci-app-nexusand-0.6.22 || { echo "Expected existing 0.6.22"; exit 1; }
-apk info -v | grep -Fxq luci-i18n-nexusand-ru-0.6.22
-test "$(df -k /overlay | awk 'END{print $4}')" -ge 10240
 D=$(mktemp -d /tmp/nxcudy.XXXXXX)
 trap 'rm -rf "$D"' EXIT
 cd "$D"
+apk info -v > before
+test -s before
+grep -Eq '^(forkop|luci-app-forkop|podkop|luci-app-podkop|sing-box)-[0-9]' before && fail "Existing VPN software, stopped"
+for svc in forkop podkop; do [ ! -e "/etc/init.d/$svc" ] || fail "Existing $svc"; done
+for pair in nexusand:0.0.0 sing-box-forkop:1.14.4-r1; do
+ n=${pair%:*}
+ if apk info -e "$n" >/dev/null 2>&1; then grep -Fxq "$n-${pair#*:}" before || fail "Incompatible $n"; fi
+done
+current=$(sed -n 's/^luci-app-nexusand-//p' before)
+lang=$(sed -n 's/^luci-i18n-nexusand-ru-//p' before)
+[ "$current" = "$lang" ] || fail "Mixed LuCI versions"
+test "$(df -k /overlay | awk 'END{print $4}')" -ge 10240
+backup(){
+ save=$(mktemp -d /root/nexus-cudy-backup.XXXXXX)
+ echo "Backup: $save"
+ sysupgrade -b "$save/config.tar.gz"
+ gzip -t "$save/config.tar.gz"
+ cp before "$save/packages"
+}
+cat > release.pub <<'NXKEY'
+untrusted comment: NEXUS-AND Release Signing Key
+RWQMDCZoE+Z+Qq0TsGvGMSSssbINDXPz+h3sQlFkmmcByWCFzHvCNvOI
+NXKEY
+[ ! -e /usr/share/nexusand/update/release.pub ] || cmp release.pub /usr/share/nexusand/update/release.pub || fail "Different installed key"
 cat > verify.sh <<'NXEND'
 #!/bin/sh
 set -eu
 
-KEY="/usr/share/nexusand/update/release.pub"
+KEY="$PWD/release.pub"
 
 fail() {
     echo "ERROR: $*" >&2
@@ -74,10 +104,11 @@ printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
 . /etc/openwrt_release
 
 case "$DISTRIB_RELEASE" in
-    25.12.4) ;;
-    *) fail "Unsupported OpenWrt version" ;;
+  25.12.*) patch=${DISTRIB_RELEASE#25.12.} ;;
+  *) fail "Unsupported OpenWrt series: $DISTRIB_RELEASE" ;;
 esac
-
+case "$patch" in ''|0*|*[!0-9]*) fail "Invalid patch version";; esac
+[ "$patch" -ge 4 ] || fail "OpenWrt 25.12.4 or later in 25.12.x required"
 [ "$(field '@.openwrt_series')" = "25.12" ] \
     || fail "Invalid OpenWrt series"
 
@@ -96,11 +127,13 @@ esac
 board=cudy,wbr3000uax-v1-ubootmod
 [ "$(cat /tmp/sysinfo/board_name)" = "$board" ] && [ "$(field '@.board')" = "$board" ] || fail "Wrong board"
 [ "$DISTRIB_ARCH" = aarch64_cortex-a53 ] || fail "Wrong architecture"
+if grep -q "^luci-app-nexusand-" before; then
 test -s /etc/config/nexusand || fail "Missing configuration"
 installed=$(apk info -v)
 for pkg in nexusand-0.0.0 sing-box-forkop-1.14.4-r1; do
  echo "$installed" | grep -Fxq "$pkg" || fail "Unsupported baseline"
 done
+fi
 echo "PLATFORM OK"
 
 INDEX=0
@@ -388,7 +421,7 @@ set -eu
 umask 077
 
 CHANNEL="${1:-stable}"
-KEY="/usr/share/nexusand/update/release.pub"
+KEY="$PWD/release.pub"
 
 case "$CHANNEL" in
     stable) BRANCH=cudy-stable ;;
@@ -423,23 +456,81 @@ cat "$DIR/latest.json"
 NXEND
 chmod 700 ./*.sh
 ./channel.sh stable > latest.json
-V=6.26.0
-test "$(jsonfilter -i latest.json -e '@.version')" = "$V"
+V=$(jsonfilter -i latest.json -e '@.version')
+if [ "$current" = "$V" ]; then echo "Already installed $V"; exit 0; fi
+[ "$(apk version -t "$V" 6.26.0)" = '>' ] || fail "Stale channel"
 base=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/cudy-stable/packages
 for f in manifest.json manifest.sig luci-app-nexusand-$V.apk luci-i18n-nexusand-ru-$V.apk; do
- wget -T 30 -O "$f" "$base/$V/$f"
+ wget -T 45 -O "$f" "$base/$V/$f"
 done
 test "$(jsonfilter -i manifest.json -e '@.version')" = "$V"
 unset NX_WORKER
-./install.sh "$D" "$V" check stable
-[ "$mode" = install ] || exit 0
-save=$(mktemp -d /root/nexus-cudy-backup.XXXXXX)
-echo "Backup: $save"
-sysupgrade -b "$save/config.tar.gz"
-gzip -t "$save/config.tar.gz"
-apk info -v > "$save/packages"
-./install.sh "$D" "$V" install stable
+if [ -z "$current" ]; then
+ ./verify.sh "$D" stable
+ ./metadata.sh "$D" "$V"
+ set -- "./luci-app-nexusand-$V.apk" "./luci-i18n-nexusand-ru-$V.apk"
+ basepkgs=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/9fee9c539624c69bcfe0796034b1597f5253d8a9/packages/0.5.0
+ if ! grep -Fxq nexusand-0.0.0 before; then
+  wget -T 60 -O nexusand-0.0.0.apk "$basepkgs/nexusand-0.0.0.apk"
+  echo '3254e6d4ec11e07956546cfa39067ab7abee7cd7eb71ca1b47abbf28491b8fc8  nexusand-0.0.0.apk' | sha256sum -c -
+  set -- ./nexusand-0.0.0.apk "$@"
+ fi
+ if ! grep -Fxq sing-box-forkop-1.14.4-r1 before; then
+  core=sing-box-forkop_1.14.4-r1_base_aarch64_cortex-a53.apk
+  wget -T 120 -O "$core" "$basepkgs/$core"
+  echo "1c215f169a495e158491b8ff3416bc62c86dae809a9d377c720f0293ef3e674d  $core" | sha256sum -c -
+  set -- "./$core" "$@"
+ fi
+ apk update
+ simulate() {
+  apk add --simulate --verbose --allow-untrusted "$@" > plan 2>&1 || { cat plan; fail "Simulation failed"; }
+  cat plan
+  awk '/^\(/ {
+    if($0 !~ /^\( *[0-9]+\/ *[0-9]+\) Installing /) bad=1
+    sub(/^\( *[0-9]+\/ *[0-9]+\) Installing /,"")
+    if ($1=="luci-app-nexusand") a++
+    if ($1=="luci-i18n-nexusand-ru") b++
+    if ($1 ~ /^(forkop|luci-app-forkop|podkop|sing-box)$/) bad=1
+  } END{exit (bad || a!=1 || b!=1)}' plan || fail "Unsafe plan"
+ }
+ simulate "$@"
+ echo "SIMULATION OK"
+ [ "$mode" = install ] || exit 0
+ backup
+ if [ -f /etc/config/nexusand ]; then cp -p /etc/config/nexusand "$save/config.before"; fi
+ # Resolve dependencies from trusted repositories before local installation.
+ awk '/^\( *[0-9]+\/ *[0-9]+\) Installing / {
+  sub(/^\( *[0-9]+\/ *[0-9]+\) Installing /,"")
+  if ($1 !~ /^(luci-app-nexusand|luci-i18n-nexusand-ru|nexusand|sing-box-forkop)$/) print $1
+ }' plan > deps
+ install_deps(){
+  set --
+  while read -r dep; do
+   case "$dep" in ""|-*|*[!a-zA-Z0-9+_.-]*) fail "Unexpected dependency";; esac
+   set -- "$@" "$dep"
+  done < deps
+  if [ "$#" -gt 0 ]; then
+   apk add --simulate --verbose "$@" > depplan
+   awk '/^\(/ && !/ Installing / {exit 1}' depplan || fail "Dependency change"
+   apk add "$@"
+  fi
+ }
+ install_deps
+ simulate --network=no "$@"
+ apk add --allow-untrusted --network=no "$@"
+ [ ! -f "$save/config.before" ] || cmp /etc/config/nexusand "$save/config.before" || fail "Config changed. Backup $save"
+else
+ ./install.sh "$D" "$V" check stable
+ [ "$mode" = install ] || exit 0
+ backup
+ ./install.sh "$D" "$V" install stable
+fi
+apk info -v > after
+for n in "luci-app-nexusand-$V" "luci-i18n-nexusand-ru-$V" nexusand-0.0.0 sing-box-forkop-1.14.4-r1; do grep -Fxq "$n" after || fail "Missing $n"; done
+id=$(echo "$V" | tr -d .)
+view=/www/luci-static/resources/view/nexusand
+test -s "$view/main_$id.js" && grep -Fq "view.nexusand.main_$id as main" "$view/nexusand_$id.js" && grep -Fq "nexusand/nexusand_$id" /usr/share/luci/menu.d/luci-app-nexusand.json || fail "LuCI assets mismatch"
 rm -f /tmp/luci-indexcache*
 exec 8>&- 9>&-
 /etc/init.d/rpcd reload
-echo "Cudy 6.26.0 installed"
+echo "Cudy $V installed"
