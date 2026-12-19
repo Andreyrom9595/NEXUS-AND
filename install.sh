@@ -422,8 +422,25 @@ cat "$DIR/latest.json"
 NXEND
 chmod 700 ./*.sh
 ./channel.sh stable > latest.json
-V=6.26.0
-test "$(jsonfilter -i latest.json -e '@.version')" = "$V"
+V="$(jsonfilter -i latest.json -e '@.version')"
+printf '%s\n' "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+
+base=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/be7000-stable/packages
+for f in manifest.json manifest.sig luci-app-nexusand-$V.apk luci-i18n-nexusand-ru-$V.apk; do
+ wget -T 30 -O "$f" "$base/$V/$f"
+done
+test "$(jsonfilter -i manifest.json -e '@.version')" = "$V"
+unset NX_WORKER
+./install.sh "$D" "$V" check stable
+[ "$mode" = install ] || exit 0
+save=$(mktemp -d /root/nexus-be-backup.XXXXXX)
+echo "Backup: $save"
+sysupgrade -b "$save/config.tar.gz"
+gzip -t "$save/config.tar.gz"
+apk info -v > "$save/packages"
+./install.sh "$D" "$V" install stable
+rm -f /tmp/luci-indexcache*
+/etc/init.d/rpcd reload
+ || { echo "Invalid stable version"; exit 1; }
 base=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/be7000-stable/packages
 for f in manifest.json manifest.sig luci-app-nexusand-$V.apk luci-i18n-nexusand-ru-$V.apk; do
  wget -T 30 -O "$f" "$base/$V/$f"
