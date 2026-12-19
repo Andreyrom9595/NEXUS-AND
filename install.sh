@@ -1,16 +1,22 @@
 #!/bin/sh
 # NEXUS-AND signed stable bootstrap v1
 set -eu
+export LC_ALL=C
 umask 077
 die() { echo "ERROR: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "Run as root"
 for x in apk wget usign sha256sum jsonfilter; do command -v "$x" >/dev/null || die "Missing $x"; done
 . /etc/openwrt_release
-case "$DISTRIB_RELEASE" in 25.12.*) ;; *) die "OpenWrt 25.12 required";; esac
-[ "$DISTRIB_TARGET" = mediatek/filogic ] && [ "$(apk --print-arch)" = aarch64 ] || die "Unsupported platform"
+BE=0
+case "$DISTRIB_TARGET" in
+ mediatek/filogic) case "$DISTRIB_RELEASE" in 25.12.*) ;; *) die "OpenWrt 25.12 required";; esac;;
+ qualcommbe/ipq95xx) BE=1; [ "${DISTRIB_BUILD:-}" = be7000-qwrt-beta5.4-mini ] && [ "$(cat /tmp/sysinfo/board_name)" = xiaomi,be7000 ] || die "Unsupported QWRT"; for pkg in nexusand-0.0.0 forkop-2.0.0 sing-box-forkop-1.14.4-r1; do apk info -v | grep -Fxq "$pkg" || die "Unsupported baseline"; done;;
+ *) die "Unsupported platform";;
+esac
+[ "$(apk --print-arch)" = aarch64 ] || die "Unsupported architecture"
 NX="$(mktemp -d /tmp/nexusand-stable.XXXXXX)"
 trap 'rm -rf "$NX"' EXIT
-base=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/packages
+base=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/main/packages
 cat > "$NX/release.pub" <<'KEY'
 untrusted comment: NEXUS-AND Release Signing Key
 RWQMDCZoE+Z+Qq0TsGvGMSSssbINDXPz+h3sQlFkmmcByWCFzHvCNvOI
@@ -29,7 +35,9 @@ case "$V" in ""|*[!0-9.]*) die "Invalid version";; esac
 printf '%s\n' "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "Invalid version"
 [ "$(apk version -t "$V" 0.6.20)" != '<' ] || die "Stable too old"
 signed "$V/" manifest
-[ "$(field manifest version)" = "$V" ] && [ "$(field manifest architecture)" = aarch64 ] && [ "$(field manifest target)" = "$DISTRIB_TARGET" ] && [ "$(field manifest openwrt_series)" = 25.12 ] || die "Manifest mismatch"
+[ "$(field manifest version)" = "$V" ] && [ "$(field manifest architecture)" = aarch64 ] && [ "$(field manifest target)" = mediatek/filogic ] && [ "$(field manifest openwrt_series)" = 25.12 ] || die "Manifest mismatch"
+[ "$BE" = 0 ] || [ "$(field manifest be7000_compatible)" = true ] || die "BE7000 not approved"
+[ -z "$(field manifest packages[2].name)" ] || die "Extra package"
 i=0
 apk info -v > "$NX/before"
 for n in luci-app-nexusand luci-i18n-nexusand-ru; do
@@ -126,7 +134,19 @@ if [ -f /etc/config/nexusand ]; then
  cp -p /etc/config/nexusand "$NX/config"
  echo "Backup: $save"
 fi
-if apk info -e nexusand >/dev/null 2>&1 && apk info -e sing-box-forkop >/dev/null 2>&1 && sing-box version | grep -q '^sing-box version 1\.14\.4-r1$' && [ ! -e /etc/init.d/forkop ] && ! apk info -e forkop >/dev/null 2>&1; then
+if [ "$BE" = 1 ]; then
+ [ -f /etc/config/nexusand ] && [ -f /etc/config/forkop ] || die "Missing configuration"
+ cp -p /etc/config/forkop "$NX/forkop"
+ apk add --simulate --verbose --network=no --allow-untrusted "$APP" "$LANGFILE" > "$NX/plan" 2>&1 || { cat "$NX/plan"; die "Simulation failed"; }
+ cat "$NX/plan"
+ awk '/^\([0-9]+\/[0-9]+\)/ {if ($2 !~ /^(Installing|Upgrading|Reinstalling)$/ || $3 !~ /^(luci-app-nexusand|luci-i18n-nexusand-ru)$/) bad=1} END {exit bad}' "$NX/plan" || die "Unsafe transaction"
+ case "${1:-}" in --install) ;; ''|--check) echo "SIMULATION OK"; exit 0;; *) die "Invalid mode";; esac
+ apk add --network=no --allow-untrusted "$APP" "$LANGFILE"
+ apk info -v > "$NX/after"
+ for f in before after; do sort "$NX/$f" | grep -vE '^(luci-app-nexusand|luci-i18n-nexusand-ru)-' > "$NX/$f.other"; done
+ cmp "$NX/before.other" "$NX/after.other" || die "Other packages changed"
+ cmp /etc/config/forkop "$NX/forkop" || die "Forkop configuration changed"
+elif apk info -e nexusand >/dev/null 2>&1 && apk info -e sing-box-forkop >/dev/null 2>&1 && sing-box version | grep -q '^sing-box version 1\.14\.4-r1$' && [ ! -e /etc/init.d/forkop ] && ! apk info -e forkop >/dev/null 2>&1; then
  apk add --simulate --verbose --network=no --allow-untrusted "$APP" "$LANGFILE" > "$NX/plan" 2>&1 || { cat "$NX/plan"; die "Simulation failed"; }
  cat "$NX/plan"
  awk '/^\([0-9]+\/[0-9]+\)/ {if ($2 !~ /^(Installing|Upgrading|Reinstalling)$/ || $3 !~ /^(luci-app-nexusand|luci-i18n-nexusand-ru)$/) exit 1}' "$NX/plan" || die "Unexpected APK transaction"
@@ -138,9 +158,9 @@ readonly NX_STABLE_APP="$APP" NX_STABLE_LANG="$LANGFILE"
 set -eu
 
 VERSION="0.5.0"
-BASE="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/packages/${VERSION}"
+BASE="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/main/packages/${VERSION}"
 CORE="sing-box-forkop_1.14.4-r1_base_aarch64_cortex-a53.apk"
-CORE_URL="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/packages/${VERSION}"
+CORE_URL="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/main/packages/${VERSION}"
 CORE_SHA="1c215f169a495e158491b8ff3416bc62c86dae809a9d377c720f0293ef3e674d"
 
 echo "================================"
