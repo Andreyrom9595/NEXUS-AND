@@ -422,7 +422,7 @@ cat "$DIR/latest.json"
 NXEND
 chmod 700 ./*.sh
 ./channel.sh stable > latest.json
-V=6.25.0
+V=6.26.0
 test "$(jsonfilter -i latest.json -e '@.version')" = "$V"
 base=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/be7000-stable/packages
 for f in manifest.json manifest.sig luci-app-nexusand-$V.apk luci-i18n-nexusand-ru-$V.apk; do
