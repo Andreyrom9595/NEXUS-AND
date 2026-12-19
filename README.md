@@ -6,7 +6,7 @@
 
 Современный центр управления сетью, VPN и подключёнными устройствами для OpenWrt.
 
-**Версия 0.5.0 — Smart Devices**
+**NEXUS-AND Stable — актуальная версия для каждой поддерживаемой модели**
 
 ## 🚀 Возможности
 
@@ -29,9 +29,12 @@
 wget -O /tmp/nexusand-install.sh https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/install.sh && sh /tmp/nexusand-install.sh
 ```
 
-Поддерживаемая платформа: OpenWrt 25.12.x, MediaTek Filogic, aarch64_cortex-a53.
+Установщик автоматически выбирает стабильный канал по модели роутера:
 
-Автоматический установщик проходит тестирование.
+- **Cudy WBR3000UAX v1 (ubootmod)** — `cudy-stable`, OpenWrt 25.12.x начиная с 25.12.4. Актуальная версия на момент обновления документации: 6.26.2. Чистая установка ещё проходит тестирование.
+- **Xiaomi BE7000** — `be7000-stable`, QWRT be7000-qwrt-beta5.4-mini, ревизия r0+4333-7b816228379. Пока только обновление с установленной версии 0.6.24.
+
+Для проверки без установки добавьте `--check` после `sh /tmp/nexusand-install.sh`.
 
 [Скачать готовые APK](https://github.com/Andreyrom9595/NEXUS-AND/releases)
 
@@ -95,7 +98,7 @@ Run on OpenWrt via SSH:
 wget -O /tmp/nexusand-install.sh https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/install.sh && sh /tmp/nexusand-install.sh
 ```
 
-Supported platform: OpenWrt 25.12.x, mediatek/filogic, aarch64_cortex-a53.
+The installer selects the device-specific stable channel. Cudy WBR3000UAX v1 (ubootmod): OpenWrt 25.12.4 or later within 25.12.x. Xiaomi BE7000: supported QWRT build and existing NEXUS-AND 0.6.24 required. Use `--check` to check without installing.
 
 ## 💜 Поддержать разработку
 
