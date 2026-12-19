@@ -2,7 +2,7 @@
   "schema": 1,
   "project": "NEXUS-AND",
   "channel": "stable",
-  "version": "0.6.25",
-  "published": "2026-12-19T09:36:38.242838+00:00",
-  "notes": "NEXUS-AND 0.6.25 Stable \u00b7 BE7000 QWRT and MediaTek Filogic"
+  "version": "0.6.26",
+  "published": "2026-12-19T10:15:45.201320+00:00",
+  "notes": "NEXUS-AND 0.6.26 Stable \u00b7 BE7000 QWRT and MediaTek Filogic"
 }
