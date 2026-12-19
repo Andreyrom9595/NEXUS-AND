@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "project": "NEXUS-AND",
+  "channel": "stable",
+  "board": "xiaomi,be7000",
+  "build": "be7000-qwrt-beta5.4-mini",
+  "revision": "r0+4333-7b816228379",
+  "version": "6.25.0",
+  "published": "2026-12-19T11:33:22.200941+00:00",
+  "notes": "NEXUS-AND 6.25 \u0421\u0442\u0430\u0431\u0438\u043b\u044c\u043d\u0430\u044f \u00b7 Xiaomi BE7000"
+}
