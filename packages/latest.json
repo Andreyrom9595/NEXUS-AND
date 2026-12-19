@@ -2,7 +2,7 @@
   "schema": 1,
   "project": "NEXUS-AND",
   "channel": "beta",
-  "version": "0.6.23",
-  "published": "2026-12-19T08:54:52.587795+00:00",
-  "notes": "NEXUS-AND 0.6.23 Beta \u00b7 BE7000 QWRT LuCI-only compatibility test"
+  "version": "0.6.24",
+  "published": "2026-12-19T09:03:43.113203+00:00",
+  "notes": "NEXUS-AND 0.6.24 Beta \u00b7 BE7000 QWRT LuCI-only compatibility test"
 }
