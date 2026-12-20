@@ -7,12 +7,14 @@ case "${1:---check}" in --check) mode=check;; --install) mode=install;; *) fail 
 [ "$(id -u)" = 0 ]
 . /etc/openwrt_release
 [ "$(cat /tmp/sysinfo/board_name)" = cudy,wbr3000uax-v1-ubootmod ] && [ "$DISTRIB_TARGET" = mediatek/filogic ] && [ "$DISTRIB_ARCH" = aarch64_cortex-a53 ] && [ "$(apk --print-arch)" = aarch64 ] || fail "Unsupported Cudy"
-case "$DISTRIB_RELEASE" in
-  25.12.*) patch=${DISTRIB_RELEASE#25.12.} ;;
-  *) fail "Unsupported OpenWrt series: $DISTRIB_RELEASE" ;;
-esac
-case "$patch" in ''|0*|*[!0-9]*) fail "Invalid patch version";; esac
-[ "$patch" -ge 4 ] || fail "OpenWrt 25.12.4 or later in 25.12.x required"
+printf '%s\n' "$DISTRIB_RELEASE" | grep -Eq '^[0-9]{2}[.][0-9]{2}[.](0|[1-9][0-9]*)$' || fail "Unsupported OpenWrt release"
+series=${DISTRIB_RELEASE%.*}
+if [ "$series" = 25.12 ]; then
+ [ "${DISTRIB_RELEASE##*.}" -ge 4 ] || fail "OpenWrt 25.12.4 or newer required"
+else
+ [ "$(apk version -t "$series" 25.12)" = '>' ] || fail "Old OpenWrt series"
+fi
+
 
 for tool in usign jsonfilter wget sha256sum flock sysupgrade; do command -v "$tool" >/dev/null || fail "Missing $tool"; done
 state=/tmp/nexusand-update-state
@@ -103,13 +105,15 @@ printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
 
 . /etc/openwrt_release
 
-case "$DISTRIB_RELEASE" in
-  25.12.*) patch=${DISTRIB_RELEASE#25.12.} ;;
-  *) fail "Unsupported OpenWrt series: $DISTRIB_RELEASE" ;;
-esac
-case "$patch" in ''|0*|*[!0-9]*) fail "Invalid patch version";; esac
-[ "$patch" -ge 4 ] || fail "OpenWrt 25.12.4 or later in 25.12.x required"
-[ "$(field '@.openwrt_series')" = "25.12" ] \
+printf '%s\n' "$DISTRIB_RELEASE" | grep -Eq '^[0-9]{2}[.][0-9]{2}[.](0|[1-9][0-9]*)$' || fail "Unsupported OpenWrt release"
+series=${DISTRIB_RELEASE%.*}
+if [ "$series" = 25.12 ]; then
+ [ "${DISTRIB_RELEASE##*.}" -ge 4 ] || fail "OpenWrt 25.12.4 or newer required"
+else
+ [ "$(apk version -t "$series" 25.12)" = '>' ] || fail "Old OpenWrt series"
+fi
+
+[ "$(field '@.openwrt_series')" = "$series" ] \
     || fail "Invalid OpenWrt series"
 
 [ "$(field '@.target')" = "mediatek/filogic" ] \
@@ -415,11 +419,43 @@ echo "BACKUP OK"
 echo "$BACKUP"
 
 NXEND
+cat > fetch.sh <<'NXEND'
+nx_get() (
+    dest=$1
+    url=$2
+    limit=$3
+    case "$url" in https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/*) ;; *) exit 44;; esac
+    part="$dest.part"
+    trap 'rm -f "$part"' EXIT
+    if wget -T "$limit" -O "$part" "$url" >&2 && test -s "$part"; then
+        mv "$part" "$dest" || exit 42
+        exit 0
+    fi
+    if ! command -v curl >/dev/null; then
+        echo 'Ошибка wget. Для резервного подключения нужен curl.' >&2
+        exit 41
+    fi
+    echo 'Резервное подключение к GitHub с проверкой TLS' >&2
+    code=42
+    for ip in 185.199.108.133 185.199.109.133 185.199.110.133 185.199.111.133; do
+        rm -f "$part"
+        if curl -q -4 -fsS --noproxy '*' --connect-timeout 2 --max-time "$limit" --resolve "raw.githubusercontent.com:443:$ip" -o "$part" "$url"; then
+            if test -s "$part"; then mv "$part" "$dest" || exit 42; exit 0; fi
+        else
+            case $? in 60|35) code=45;; 22) code=46;; 28) code=47;; esac
+        fi
+    done
+    echo "Не удалось получить файл с GitHub ($code)" >&2
+    exit "$code"
+)
+NXEND
+. ./fetch.sh
 cat > channel.sh <<'NXEND'
 #!/bin/sh
 set -eu
 umask 077
 
+. ./fetch.sh
 CHANNEL="${1:-stable}"
 KEY="$PWD/release.pub"
 
@@ -433,8 +469,8 @@ BASE="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/$BRAN
 DIR="$(mktemp -d /tmp/nexusand-channel.XXXXXX)"
 trap "rm -rf -- \"$DIR\"" EXIT
 
-wget -T 15 -O "$DIR/latest.json" "$BASE/latest.json" >&2
-wget -T 15 -O "$DIR/latest.sig" "$BASE/latest.sig" >&2
+nx_get "$DIR/latest.json" "$BASE/latest.json" 15 >&2
+nx_get "$DIR/latest.sig" "$BASE/latest.sig" 15 >&2
 
 usign -V -m "$DIR/latest.json" -x "$DIR/latest.sig" -p "$KEY" >&2
 
@@ -457,27 +493,32 @@ NXEND
 chmod 700 ./*.sh
 ./channel.sh stable > latest.json
 V=$(jsonfilter -i latest.json -e '@.version')
-if [ "$current" = "$V" ]; then echo "Already installed $V"; exit 0; fi
 [ "$(apk version -t "$V" 6.26.0)" = '>' ] || fail "Stale channel"
 base=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/cudy-stable/packages
 for f in manifest.json manifest.sig luci-app-nexusand-$V.apk luci-i18n-nexusand-ru-$V.apk; do
- wget -T 45 -O "$f" "$base/$V/$f"
+ nx_get "$f" "$base/$V/$f" 45
 done
 test "$(jsonfilter -i manifest.json -e '@.version')" = "$V"
 unset NX_WORKER
+if [ "$current" = "$V" ]; then
+ ./verify.sh "$D" stable
+ ./metadata.sh "$D" "$V"
+ echo "Already installed $V"
+ exit 0
+fi
 if [ -z "$current" ]; then
  ./verify.sh "$D" stable
  ./metadata.sh "$D" "$V"
  set -- "./luci-app-nexusand-$V.apk" "./luci-i18n-nexusand-ru-$V.apk"
  basepkgs=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/9fee9c539624c69bcfe0796034b1597f5253d8a9/packages/0.5.0
  if ! grep -Fxq nexusand-0.0.0 before; then
-  wget -T 60 -O nexusand-0.0.0.apk "$basepkgs/nexusand-0.0.0.apk"
+  nx_get nexusand-0.0.0.apk "$basepkgs/nexusand-0.0.0.apk" 60
   echo '3254e6d4ec11e07956546cfa39067ab7abee7cd7eb71ca1b47abbf28491b8fc8  nexusand-0.0.0.apk' | sha256sum -c -
   set -- ./nexusand-0.0.0.apk "$@"
  fi
  if ! grep -Fxq sing-box-forkop-1.14.4-r1 before; then
   core=sing-box-forkop_1.14.4-r1_base_aarch64_cortex-a53.apk
-  wget -T 120 -O "$core" "$basepkgs/$core"
+  nx_get "$core" "$basepkgs/$core" 120
   echo "1c215f169a495e158491b8ff3416bc62c86dae809a9d377c720f0293ef3e674d  $core" | sha256sum -c -
   set -- "./$core" "$@"
  fi
