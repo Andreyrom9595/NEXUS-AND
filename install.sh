@@ -10,7 +10,7 @@ case "$MODE" in --install|--check) ;; *) fail "Use --install or --check";; esac
 BOARD="$(cat /tmp/sysinfo/board_name)"
 case "$BOARD/$DISTRIB_TARGET" in
  cudy,wbr3000uax-v1-ubootmod/mediatek/filogic) BRANCH=cudy-stable; REF=c943914050bf17d37125797ab84dfb83a7f235d6; HASH=72f7e73b6e8d6083bdeff0b47a4f9e87874681c80bed74c57d5f154d7d54e167 ;;
- xiaomi,be7000/qualcommbe/ipq95xx) BRANCH=be7000-stable; REF=47b32aa91e0d1702255d5b3fec269757d7d980ae; HASH=293198762a8789923bf2815ff00dda842ecfb35aa7699bd755e9f9521d07d10f ;;
+ xiaomi,be7000/qualcommbe/ipq95xx) BRANCH=be7000-stable; REF=cc3efaae8c309f68923a98b1318bedbb6aa15af0; HASH=3f59564b4582f8ad7fd23f5c031c7d47c59de7c8e48fe9b10ab3cb2556d6fc82 ;;
  *) fail "Unsupported device: $BOARD/$DISTRIB_TARGET" ;;
 esac
 WORK="$(mktemp -d /tmp/nexusand-bootstrap.XXXXXX)"
@@ -47,4 +47,8 @@ nx_get() (
 nx_get "$WORK/install.sh" "https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/$REF/install.sh" 20
 printf '%s  %s\n' "$HASH" "$WORK/install.sh" | sha256sum -c - || fail "Installer checksum mismatch"
 sh -n "$WORK/install.sh"
-sh "$WORK/install.sh" "$MODE"
+if [ "$BRANCH" = be7000-stable ]; then
+    NEXUSAND_RELEASE_REF="$REF" sh "$WORK/install.sh" "$MODE"
+else
+    sh "$WORK/install.sh" "$MODE"
+fi
