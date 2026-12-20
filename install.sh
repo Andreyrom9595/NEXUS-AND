@@ -1,4 +1,19 @@
 #!/bin/sh
+
+apk_update_retry() {
+    attempt=1
+    while [ "$attempt" -le 3 ]; do
+        echo "Updating repositories: $attempt/3"
+        if apk update; then
+            return 0
+        fi
+        [ "$attempt" -lt 3 ] || break
+        sleep 5
+        attempt=$((attempt + 1))
+    done
+    fail "Repository update failed after 3 attempts"
+}
+
 set -eu
 umask 077
 export LC_ALL=C
@@ -7,8 +22,12 @@ case "${1:---check}" in --check) mode=check;; --install) mode=install;; *) fail 
 [ "$(id -u)" = 0 ]
 . /etc/openwrt_release
 [ "$(cat /tmp/sysinfo/board_name)" = xiaomi,be7000 ] && [ "$DISTRIB_TARGET" = qualcommbe/ipq95xx ] && [ "$(apk --print-arch)" = aarch64 ] || fail "Unsupported Xiaomi target"
-case "${DISTRIB_BUILD:-}" in be7000-qwrt-*) ;; *) fail "Unsupported QWRT build";; esac
-[ -n "${DISTRIB_REVISION:-}" ] || fail "Missing QWRT revision"
+case "${DISTRIB_BUILD:-}/${DISTRIB_REVISION:-}" in
+ be7000-qwrt-beta5.4-mini/r0+4333-7b816228379) FORKVER=2.0.0;;
+ be7000-qwrt-beta5.5.1-mini/r0+4333-7b816228379) FORKVER=2.0.0-r1;;
+ *) fail "Unsupported QWRT build or revision";;
+esac
+export FORKVER
 for tool in usign jsonfilter wget sha256sum flock sysupgrade; do command -v "$tool" >/dev/null || fail "Missing $tool"; done
 state=/tmp/nexusand-update-state
 mkdir -m 700 "$state" 2>/dev/null || :
@@ -22,10 +41,15 @@ trap 'rm -rf "$D"' EXIT
 cd "$D"
 apk info -v > before
 test -s before
-for pkg in forkop-2.0.0 sing-box-forkop-1.14.4-r1; do
- grep -Fxq "$pkg" before || fail "Required QWRT package missing or incompatible: $pkg. VPN was not replaced."
-done
-test -s /etc/config/forkop || fail "Missing Forkop configuration"
+grep -Fxq sing-box-forkop-1.14.4-r1 before || fail "Unsupported sing-box baseline"
+needfork=0
+if grep -q '^forkop-[0-9]' before; then
+ grep -Fxq "forkop-$FORKVER" before || fail "Incompatible Forkop"
+ test -s /etc/config/forkop || fail "Missing Forkop configuration"
+else
+ needfork=1
+fi
+export needfork
 if grep -q '^nexusand-[0-9]' before; then
  grep -Fxq nexusand-0.0.0 before && test -s /etc/config/nexusand || fail "Incompatible NEXUS-AND backend"
 fi
@@ -33,6 +57,7 @@ if grep -Eq '^(podkop|luci-app-podkop|sing-box)-[0-9]' before || [ -e /etc/init.
 current=$(sed -n 's/^luci-app-nexusand-//p' before)
 lang=$(sed -n 's/^luci-i18n-nexusand-ru-//p' before)
 [ "$current" = "$lang" ] || fail "Mixed LuCI versions"
+[ "$needfork" = 0 ] || [ -z "$current" ] || fail "Installed LuCI requires Forkop"
 test "$(df -k /overlay | awk 'END{print $4}')" -ge 10240
 backup(){
  save=$(mktemp -d /root/nexus-be-backup.XXXXXX)
@@ -104,14 +129,18 @@ printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
 [ "$(field '@.board')" = xiaomi,be7000 ] && [ "$(field '@.target')" = "$DISTRIB_TARGET" ] || fail "Wrong manifest target"
 [ "$(field '@.architecture')" = aarch64 ] && [ "$(apk --print-arch)" = aarch64 ] || fail "Unsupported architecture"
 [ "$(field '@.be7000_compatible')" = true ] || fail "Not approved for Xiaomi"
-[ "$(field '@.build')" = "$DISTRIB_BUILD" ] && [ "$(field '@.revision')" = "$DISTRIB_REVISION" ] || fail "This QWRT build and revision have no matching signed release"
+[ "$(field '@.revision')" = "$DISTRIB_REVISION" ] || fail "Wrong revision"
+if [ "$(field '@.build')" != "$DISTRIB_BUILD" ]; then
+ field '@.compatible_builds[*]' | grep -Fxq "$DISTRIB_BUILD" || fail "Wrong firmware"
+fi
 series=$(field '@.openwrt_series')
 case "$DISTRIB_BUILD/$DISTRIB_REVISION" in
- be7000-qwrt-beta5.4-mini/r0+4333-7b816228379) [ "$series" = 25.12 ] || fail "Wrong QWRT series";;
+ be7000-qwrt-beta5.4-mini/r0+4333-7b816228379|be7000-qwrt-beta5.5.1-mini/r0+4333-7b816228379) [ "$series" = 25.12 ] || fail "Wrong QWRT series";;
  *) echo "$series" | grep -Eq '^[0-9]+[.][0-9]+$' || fail "Invalid series"
     case "${DISTRIB_RELEASE:-}" in "$series".*) ;; *) fail "Unknown QWRT series";; esac;;
 esac
-for pkg in forkop-2.0.0 sing-box-forkop-1.14.4-r1; do grep -Fxq "$pkg" before || fail "Unsupported baseline"; done
+grep -Fxq sing-box-forkop-1.14.4-r1 before || fail "Unsupported baseline"
+if [ "$needfork" = 0 ]; then grep -Fxq "forkop-$FORKVER" before || fail "Unsupported Forkop"; fi
 if grep -q '^luci-app-nexusand-' before; then
  grep -Fxq nexusand-0.0.0 before && test -s /etc/config/nexusand || fail "Backend missing"
 fi
@@ -491,7 +520,16 @@ unset NX_WORKER
 ./verify.sh "$D" stable
 ./metadata.sh "$D" "$V"
 if [ "$current" = "$V" ]; then echo "Already installed $V"; exit 0; fi
-cp -p /etc/config/forkop forkop.before
+if [ -e /etc/config/forkop ]; then cp -p /etc/config/forkop forkop.before; fi
+forkplan(){
+ apk add --simulate --verbose "forkop=$FORKVER" > forkplan.txt 2>&1 || { cat forkplan.txt; fail "Forkop simulation failed"; }
+ cat forkplan.txt
+ awk -v v="$FORKVER" '/^ *[(]/{if (!sub(/^ *[(] *[0-9]+\/ *[0-9]+[)] Installing /,"" ) || $1!="forkop" || $2!="(" v ")") bad=1; n++} END{exit(bad || n!=1)}' forkplan.txt || fail "Unsafe Forkop transaction"
+}
+if [ "$needfork" = 1 ]; then
+ apk_update_retry
+ forkplan
+fi
 if [ -z "$current" ]; then
  set -- "./luci-app-nexusand-$V.apk" "./luci-i18n-nexusand-ru-$V.apk"
  need=0
@@ -504,21 +542,26 @@ if [ -z "$current" ]; then
   set -- ./nexusand-0.0.0.apk "$@"
  fi
  plan(){
+  rm -f deps.txt
   apk add --simulate --verbose --allow-untrusted "$@" > plan.txt 2>&1 || { cat plan.txt; return 1; }
   cat plan.txt
-  awk -v need="$need" -v deps="$deps" '/^ *[(]/ {
+  awk -v need="$need" -v deps="$deps" -v nf="$needfork" -v fv="$FORKVER" '/^ *[(]/ {
    if (!sub(/^ *[(] *[0-9]+\/ *[0-9]+[)] Installing /,"")) bad=1
    if ($1=="luci-app-nexusand") a++
    else if ($1=="luci-i18n-nexusand-ru") b++
    else if ($1=="nexusand") n++
+   else if ($1=="forkop" && nf==1 && $2=="(" fv ")") f++
    else if (deps==1 && $1 ~ /^(ucode-mod-(fs|resolv|socket|ubus|uloop|uci)|ip-tiny|ip-full|kmod-nf-tproxy|kmod-nft-tproxy|kmod-nft-nat)$/) print $1 > "deps.txt"
    else bad=1
-  } END{exit (bad || a!=1 || b!=1 || n+0!=need)}' plan.txt || fail "Unsafe APK transaction"
+  } END{exit (bad || a!=1 || b!=1 || n+0!=need || f+0!=nf)}' plan.txt || fail "Unsafe APK transaction"
  }
  deps=0
- if ! plan --network=no "$@"; then
+ if [ "$needfork" = 1 ]; then
   deps=1
-  apk update
+  plan "$@" "forkop=$FORKVER" || fail "Missing compatible dependencies"
+ elif ! plan --network=no "$@"; then
+  deps=1
+  apk_update_retry
   plan "$@" || fail "Missing compatible dependencies"
  fi
  echo "SIMULATION OK"
@@ -533,6 +576,14 @@ if [ -z "$current" ]; then
   awk 'NR==FNR{allow[$1]=1;next} /^ *[(]/{if (!sub(/^ *[(] *[0-9]+\/ *[0-9]+[)] Installing /,"") || !($1 in allow)) exit 1}' deps.txt depplan || fail "Dependency change"
   apk add "$@"
  }
+ if [ "$needfork" = 1 ]; then
+  forkplan
+  apk add "forkop=$FORKVER"
+  apk info -v | grep -Fxq "forkop-$FORKVER" || fail "Forkop install mismatch. Backup $save"
+  test -s /etc/config/forkop || fail "Missing Forkop configuration. Backup $save"
+  if [ -f forkop.before ]; then cmp /etc/config/forkop forkop.before || fail "Forkop configuration changed. Backup $save"; else cp -p /etc/config/forkop forkop.before; fi
+  needfork=0
+ fi
  if [ -s deps.txt ]; then install_deps; fi
  deps=0
  plan --network=no "$@" || fail "Offline check failed"
@@ -547,7 +598,10 @@ fi
 cmp /etc/config/forkop forkop.before || fail "Forkop config changed. Backup $save"
 test -s /etc/config/nexusand || fail "NEXUS-AND config missing. Backup $save"
 apk info -v > after
-for n in forkop-2.0.0 "luci-app-nexusand-$V" "luci-i18n-nexusand-ru-$V" nexusand-0.0.0 sing-box-forkop-1.14.4-r1; do grep -Fxq "$n" after || fail "Missing $n"; done
+if [ -z "$current" ]; then
+ while IFS= read -r n; do grep -Fxq "$n" after || fail "Existing package changed: $n. Backup $save"; done < before
+fi
+for n in "forkop-$FORKVER" "luci-app-nexusand-$V" "luci-i18n-nexusand-ru-$V" nexusand-0.0.0 sing-box-forkop-1.14.4-r1; do grep -Fxq "$n" after || fail "Missing $n"; done
 id=$(echo "$V" | tr -d .)
 view=/www/luci-static/resources/view/nexusand
 test -s "$view/main_$id.js" && grep -Fq "view.nexusand.main_$id as main" "$view/nexusand_$id.js" && grep -Fq "nexusand/nexusand_$id" /usr/share/luci/menu.d/luci-app-nexusand.json || fail "LuCI assets mismatch"
