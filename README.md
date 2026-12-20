@@ -31,10 +31,18 @@ wget -O /tmp/nexusand-install.sh https://raw.githubusercontent.com/Andreyrom9595
 
 Установщик автоматически выбирает стабильный канал по модели роутера:
 
-- **Cudy WBR3000UAX v1 (ubootmod)** — `cudy-stable`, OpenWrt 25.12.x начиная с 25.12.4. Актуальная версия на момент обновления документации: 6.26.2. Чистая установка ещё проходит тестирование.
-- **Xiaomi BE7000** — `be7000-stable`, QWRT be7000-qwrt-beta5.4-mini, ревизия r0+4333-7b816228379. Пока только обновление с установленной версии 0.6.24.
+- **Cudy WBR3000UAX v1 (ubootmod)** — `cudy-stable`, OpenWrt 25.12.x с 25.12.4. Для следующей серии нужен подписанный релиз с соответствующим `openwrt_series`.
+- **Xiaomi BE7000** — `be7000-stable`, QWRT be7000-qwrt-beta5.4-mini, ревизия r0+4333-7b816228379, apk aarch64. Можно установить NEXUS-AND с нуля при наличии Forkop 2.0.0, его конфигурации и sing-box-forkop 1.14.4-r1. При необходимости установщик добавит nexusand 0.0.0. Для другой сборки QWRT нужны совпадающие build, revision и серия в подписанном релизе. Установка на заводскую прошивку Xiaomi не поддерживается.
 
-Для проверки без установки добавьте `--check` после `sh /tmp/nexusand-install.sh`.
+Сохраните резервную копию настроек вне роутера. Проверяйте совместимость до установки, особенно после обновления OpenWrt. Новые сценарии проверены в симуляции. Установщик меняет пакеты приложения, саму ОС не прошивает. Основной скрипт закрепляет хеши двух установщиков. Версия приложения выбирается из подписанного Stable для модели.
+
+Для проверки без установки добавьте `--check` после `sh /tmp/nexusand-install.sh`. Если уже на первом шаге wget выдаёт ошибку сертификата из-за DNS, при наличии curl можно проверить установку так
+
+```sh
+(d=$(mktemp -d /tmp/nx.XXXXXX) || exit 1; trap 'rm -rf "$d"' EXIT; curl -q -4 -fsS --noproxy '*' --connect-timeout 5 --max-time 30 --resolve raw.githubusercontent.com:443:185.199.108.133 -o "$d/setup" https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/install.sh && sh -n "$d/setup" && sh "$d/setup" --check)
+```
+
+После успешной проверки замените `--check` на `--install`. Не отключайте проверку TLS.
 
 [Скачать готовые APK](https://github.com/Andreyrom9595/NEXUS-AND/releases)
 
@@ -98,7 +106,7 @@ Run on OpenWrt via SSH:
 wget -O /tmp/nexusand-install.sh https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/main/install.sh && sh /tmp/nexusand-install.sh
 ```
 
-The installer selects the device-specific stable channel. Cudy WBR3000UAX v1 (ubootmod): OpenWrt 25.12.4 or later within 25.12.x. Xiaomi BE7000: supported QWRT build and existing NEXUS-AND 0.6.24 required. Use `--check` to check without installing.
+The installer selects the device-specific stable channel. Cudy WBR3000UAX v1 (ubootmod): OpenWrt 25.12.4 or later within 25.12.x. Xiaomi BE7000: matching signed QWRT build and revision, configured Forkop 2.0.0 and sing-box-forkop 1.14.4-r1 required. A previous LuCI installation is optional. Use `--check` to check without installing.
 
 ## 💜 Поддержать разработку
 
