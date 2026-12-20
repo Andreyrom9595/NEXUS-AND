@@ -482,7 +482,14 @@ case "$CHANNEL" in
     *) exit 1 ;;
 esac
 
-BASE="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/$BRANCH/packages"
+REF="${NEXUSAND_RELEASE_REF:-$BRANCH}"
+if [ "$REF" != "$BRANCH" ]; then
+    case "$REF" in
+        *[!0-9a-f]*) exit 44 ;;
+    esac
+    [ "${#REF}" = 40 ] || exit 44
+fi
+BASE="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/$REF/packages"
 DIR="$(mktemp -d /tmp/nexusand-channel.XXXXXX)"
 trap "rm -rf -- \"$DIR\"" EXIT
 
@@ -511,7 +518,8 @@ chmod 700 ./*.sh
 ./channel.sh stable > latest.json
 V=$(jsonfilter -i latest.json -e '@.version')
 [ "$(apk version -t "$V" 6.25.0)" = '>' ] || fail "Stale channel"
-base=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/be7000-stable/packages
+RELEASE_REF="${NEXUSAND_RELEASE_REF:-be7000-stable}"
+base="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/$RELEASE_REF/packages"
 for f in manifest.json manifest.sig luci-app-nexusand-$V.apk luci-i18n-nexusand-ru-$V.apk; do
  nx_get "$f" "$base/$V/$f" 45
 done
