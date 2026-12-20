@@ -5,11 +5,11 @@
   "board": "xiaomi,be7000",
   "build": "be7000-qwrt-beta5.4-mini",
   "revision": "r0+4333-7b816228379",
-  "version": "6.29.0",
+  "version": "6.29.1",
   "compatible_builds": [
     "be7000-qwrt-beta5.4-mini",
     "be7000-qwrt-beta5.5.1-mini"
   ],
-  "published": "2026-12-20T15:36:14.266579+00:00",
-  "notes": "NEXUS-AND 6.29.0 \u00b7 Xiaomi BE7000 QWRT. Telegram \u2014 \u043c\u043e\u043d\u0438\u0442\u043e\u0440\u0438\u043d\u0433, \u0441\u043b\u0443\u0436\u0431\u044b, \u0432\u044b\u0431\u043e\u0440 VPN, \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430 \u0441\u043e\u0431\u044b\u0442\u0438\u0439."
+  "published": "2026-12-20T16:17:17.608058+00:00",
+  "notes": "NEXUS-AND 6.29.1 \u00b7 Xiaomi BE7000 QWRT. \u041f\u0440\u0438\u0432\u044f\u0437\u043a\u0430 DHCP, \u043f\u0440\u043e\u0444\u0438\u043b\u0438 \u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432 \u0438 \u043f\u0435\u0440\u0441\u043e\u043d\u0430\u043b\u044c\u043d\u044b\u0435 \u043c\u0430\u0440\u0448\u0440\u0443\u0442\u044b. \u0416\u0443\u0440\u043d\u0430\u043b \u0432 \u0421\u0442\u0430\u0442\u0443\u0441\u0435."
 }
