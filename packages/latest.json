@@ -5,11 +5,11 @@
   "board": "xiaomi,be7000",
   "build": "be7000-qwrt-beta5.4-mini",
   "revision": "r0+4333-7b816228379",
-  "version": "6.27.4",
+  "version": "6.27.5",
   "compatible_builds": [
     "be7000-qwrt-beta5.4-mini",
     "be7000-qwrt-beta5.5.1-mini"
   ],
-  "published": "2026-12-20T08:20:19.676595+00:00",
-  "notes": "NEXUS-AND 6.27.4 \u00b7 Xiaomi BE7000 QWRT. \u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430 beta5.4-mini \u0438 beta5.5.1-mini."
+  "published": "2026-12-20T14:44:32.810042+00:00",
+  "notes": "NEXUS-AND 6.27.5 \u00b7 Xiaomi BE7000 QWRT. \u0424\u043b\u0430\u0433\u0438 \u0438 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0430 \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u044b\u0445 VPN-\u0441\u0435\u0440\u0432\u0435\u0440\u043e\u0432."
 }
