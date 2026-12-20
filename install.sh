@@ -10,7 +10,7 @@ case "$MODE" in --install|--check) ;; *) fail "Use --install or --check";; esac
 BOARD="$(cat /tmp/sysinfo/board_name)"
 case "$BOARD/$DISTRIB_TARGET" in
  cudy,wbr3000uax-v1-ubootmod/mediatek/filogic) BRANCH=cudy-stable; REF=c943914050bf17d37125797ab84dfb83a7f235d6; HASH=72f7e73b6e8d6083bdeff0b47a4f9e87874681c80bed74c57d5f154d7d54e167 ;;
- xiaomi,be7000/qualcommbe/ipq95xx) BRANCH=be7000-stable; REF=3f02866df8733eb3614bb6e2763ca289e923de21; HASH=2343c2ceace027f0a0410bedd76ac56a89741b77ccd69ddd147dceec57f3f705 ;;
+ xiaomi,be7000/qualcommbe/ipq95xx) BRANCH=be7000-stable; REF=47b32aa91e0d1702255d5b3fec269757d7d980ae; HASH=293198762a8789923bf2815ff00dda842ecfb35aa7699bd755e9f9521d07d10f ;;
  *) fail "Unsupported device: $BOARD/$DISTRIB_TARGET" ;;
 esac
 WORK="$(mktemp -d /tmp/nexusand-bootstrap.XXXXXX)"
