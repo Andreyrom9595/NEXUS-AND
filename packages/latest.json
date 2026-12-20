@@ -3,7 +3,7 @@
   "project": "NEXUS-AND",
   "channel": "stable",
   "board": "cudy,wbr3000uax-v1-ubootmod",
-  "version": "6.29.0",
-  "published": "2026-12-20T15:29:29.655206+00:00",
-  "notes": "NEXUS-AND 6.29.0 \u00b7 Cudy WBR3000UAX v1. Telegram \u2014 \u043c\u043e\u043d\u0438\u0442\u043e\u0440\u0438\u043d\u0433, \u0441\u043b\u0443\u0436\u0431\u044b, \u0432\u044b\u0431\u043e\u0440 VPN, \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430 \u0441\u043e\u0431\u044b\u0442\u0438\u0439."
+  "version": "6.29.1",
+  "published": "2026-12-20T16:10:30.904210+00:00",
+  "notes": "NEXUS-AND 6.29.1 \u00b7 Cudy WBR3000UAX v1. \u041f\u0440\u0438\u0432\u044f\u0437\u043a\u0430 DHCP, \u043f\u0440\u043e\u0444\u0438\u043b\u0438 \u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432 \u0438 \u043f\u0435\u0440\u0441\u043e\u043d\u0430\u043b\u044c\u043d\u044b\u0435 \u043c\u0430\u0440\u0448\u0440\u0443\u0442\u044b. \u0416\u0443\u0440\u043d\u0430\u043b \u0432 \u0421\u0442\u0430\u0442\u0443\u0441\u0435."
 }
