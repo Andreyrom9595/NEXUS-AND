@@ -1,22 +1,56 @@
 #!/bin/sh
 set -eu
 umask 077
-case "${1:---check}" in --check) mode=check;; --install) mode=install;; *) exit 2;; esac
+export LC_ALL=C
+fail(){ echo "ERROR: $*" >&2; exit 1; }
+case "${1:---check}" in --check) mode=check;; --install) mode=install;; *) fail "Use --check or --install";; esac
 [ "$(id -u)" = 0 ]
 . /etc/openwrt_release
-[ "$(cat /tmp/sysinfo/board_name)" = xiaomi,be7000 ] && [ "$DISTRIB_TARGET" = qualcommbe/ipq95xx ] && [ "${DISTRIB_BUILD:-}" = be7000-qwrt-beta5.4-mini ] && [ "${DISTRIB_REVISION:-}" = r0+4333-7b816228379 ] || { echo "Unsupported device or QWRT"; exit 1; }
-for cfg in nexusand forkop; do test -s "/etc/config/$cfg"; done
-apk info -v | grep -Fxq luci-app-nexusand-0.6.24 || { echo "Expected existing 0.6.24"; exit 1; }
-apk info -v | grep -Fxq luci-i18n-nexusand-ru-0.6.24
-test "$(df -k /overlay | awk 'END{print $4}')" -ge 10240
+[ "$(cat /tmp/sysinfo/board_name)" = xiaomi,be7000 ] && [ "$DISTRIB_TARGET" = qualcommbe/ipq95xx ] && [ "$(apk --print-arch)" = aarch64 ] || fail "Unsupported Xiaomi target"
+case "${DISTRIB_BUILD:-}" in be7000-qwrt-*) ;; *) fail "Unsupported QWRT build";; esac
+[ -n "${DISTRIB_REVISION:-}" ] || fail "Missing QWRT revision"
+for tool in usign jsonfilter wget sha256sum flock sysupgrade; do command -v "$tool" >/dev/null || fail "Missing $tool"; done
+state=/tmp/nexusand-update-state
+mkdir -m 700 "$state" 2>/dev/null || :
+[ ! -L "$state" ] && [ "$(LC_ALL=C ls -ldn "$state" | awk '{print $1 ":" $3}')" = drwx------:0 ] || exit 1
+exec 8>"$state/launch.lock"
+flock -n 8 || exit 1
+exec 9>"$state/worker.lock"
+flock -n 9 || exit 1
 D=$(mktemp -d /tmp/nxbe.XXXXXX)
 trap 'rm -rf "$D"' EXIT
 cd "$D"
+apk info -v > before
+test -s before
+for pkg in forkop-2.0.0 sing-box-forkop-1.14.4-r1; do
+ grep -Fxq "$pkg" before || fail "Required QWRT package missing or incompatible: $pkg. VPN was not replaced."
+done
+test -s /etc/config/forkop || fail "Missing Forkop configuration"
+if grep -q '^nexusand-[0-9]' before; then
+ grep -Fxq nexusand-0.0.0 before && test -s /etc/config/nexusand || fail "Incompatible NEXUS-AND backend"
+fi
+if grep -Eq '^(podkop|luci-app-podkop|sing-box)-[0-9]' before || [ -e /etc/init.d/podkop ]; then fail "Conflicting VPN software"; fi
+current=$(sed -n 's/^luci-app-nexusand-//p' before)
+lang=$(sed -n 's/^luci-i18n-nexusand-ru-//p' before)
+[ "$current" = "$lang" ] || fail "Mixed LuCI versions"
+test "$(df -k /overlay | awk 'END{print $4}')" -ge 10240
+backup(){
+ save=$(mktemp -d /root/nexus-be-backup.XXXXXX)
+ echo "Backup: $save"
+ sysupgrade -b "$save/config.tar.gz"
+ gzip -t "$save/config.tar.gz"
+ cp before "$save/packages"
+}
+cat > release.pub <<'NXKEY'
+untrusted comment: NEXUS-AND Release Signing Key
+RWQMDCZoE+Z+Qq0TsGvGMSSssbINDXPz+h3sQlFkmmcByWCFzHvCNvOI
+NXKEY
+[ ! -e /usr/share/nexusand/update/release.pub ] || cmp release.pub /usr/share/nexusand/update/release.pub || fail "Different installed key"
 cat > verify.sh <<'NXEND'
 #!/bin/sh
 set -eu
 
-KEY="/usr/share/nexusand/update/release.pub"
+KEY="$PWD/release.pub"
 
 fail() {
     echo "ERROR: $*" >&2
@@ -66,30 +100,21 @@ printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
 
 . /etc/openwrt_release
 
-case "$DISTRIB_TARGET" in
- qualcommbe/ipq95xx)
- [ "$(cat /tmp/sysinfo/board_name)" = xiaomi,be7000 ] && [ "${DISTRIB_BUILD:-}" = be7000-qwrt-beta5.4-mini ] || fail "Unsupported QWRT build"
- [ "$(field '@.be7000_compatible')" = true ] || fail "Release not approved for BE7000"
- for pkg in nexusand-0.0.0 forkop-2.0.0 sing-box-forkop-1.14.4-r1; do apk info -v | grep -Fxq "$pkg" || fail "Unsupported baseline: $pkg"; done ;;
- *) fail "Unsupported target";;
+[ "$(cat /tmp/sysinfo/board_name)" = xiaomi,be7000 ] && [ "$DISTRIB_TARGET" = qualcommbe/ipq95xx ] || fail "Wrong target"
+[ "$(field '@.board')" = xiaomi,be7000 ] && [ "$(field '@.target')" = "$DISTRIB_TARGET" ] || fail "Wrong manifest target"
+[ "$(field '@.architecture')" = aarch64 ] && [ "$(apk --print-arch)" = aarch64 ] || fail "Unsupported architecture"
+[ "$(field '@.be7000_compatible')" = true ] || fail "Not approved for Xiaomi"
+[ "$(field '@.build')" = "$DISTRIB_BUILD" ] && [ "$(field '@.revision')" = "$DISTRIB_REVISION" ] || fail "This QWRT build and revision have no matching signed release"
+series=$(field '@.openwrt_series')
+case "$DISTRIB_BUILD/$DISTRIB_REVISION" in
+ be7000-qwrt-beta5.4-mini/r0+4333-7b816228379) [ "$series" = 25.12 ] || fail "Wrong QWRT series";;
+ *) echo "$series" | grep -Eq '^[0-9]+[.][0-9]+$' || fail "Invalid series"
+    case "${DISTRIB_RELEASE:-}" in "$series".*) ;; *) fail "Unknown QWRT series";; esac;;
 esac
-
-[ "$(field '@.openwrt_series')" = "25.12" ] \
-    || fail "Invalid OpenWrt series"
-
-[ "$(field '@.target')" = "qualcommbe/ipq95xx" ] \
-    || fail "Invalid manifest target"
-
-
-
-[ "$(field '@.architecture')" = "aarch64" ] \
-    || fail "Invalid manifest architecture"
-
-[ "$(apk --print-arch)" = "aarch64" ] \
-    || fail "Unsupported architecture"
-
-[ "$(field '@.board')" = xiaomi,be7000 ] && [ "$(field '@.build')" = "$DISTRIB_BUILD" ] || fail "Wrong firmware"
-[ "${DISTRIB_REVISION:-}" = r0+4333-7b816228379 ] && [ "$(field '@.revision')" = "$DISTRIB_REVISION" ] || fail "Unknown revision"
+for pkg in forkop-2.0.0 sing-box-forkop-1.14.4-r1; do grep -Fxq "$pkg" before || fail "Unsupported baseline"; done
+if grep -q '^luci-app-nexusand-' before; then
+ grep -Fxq nexusand-0.0.0 before && test -s /etc/config/nexusand || fail "Backend missing"
+fi
 echo "PLATFORM OK"
 
 INDEX=0
@@ -263,7 +288,8 @@ cat "$PLAN"
 echo "Checking transaction safety..."
 
 if ! awk -v be="$BE" -v oldlang="$OLDLANG" '
-/^\([0-9]+\/[0-9]+\)/ {
+/^ *[(]/ {
+    if ($0 !~ /^\([0-9]+\/[0-9]+\)/) bad=1
     count++
 
     if ($2 != "Upgrading" && !(be == 1 && oldlang == "" && $2 == "Installing" && $3 == "luci-i18n-nexusand-ru")) {
@@ -381,13 +407,45 @@ echo "BACKUP OK"
 echo "$BACKUP"
 
 NXEND
+cat > fetch.sh <<'NXEND'
+nx_get() (
+    dest=$1
+    url=$2
+    limit=$3
+    case "$url" in https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/*) ;; *) exit 44;; esac
+    part="$dest.part"
+    trap 'rm -f "$part"' EXIT
+    if wget -T "$limit" -O "$part" "$url" >&2 && test -s "$part"; then
+        mv "$part" "$dest" || exit 42
+        exit 0
+    fi
+    if ! command -v curl >/dev/null; then
+        echo 'Ошибка wget. Для резервного подключения нужен curl.' >&2
+        exit 41
+    fi
+    echo 'Резервное подключение к GitHub с проверкой TLS' >&2
+    code=42
+    for ip in 185.199.108.133 185.199.109.133 185.199.110.133 185.199.111.133; do
+        rm -f "$part"
+        if curl -q -4 -fsS --noproxy '*' --connect-timeout 2 --max-time "$limit" --resolve "raw.githubusercontent.com:443:$ip" -o "$part" "$url"; then
+            if test -s "$part"; then mv "$part" "$dest" || exit 42; exit 0; fi
+        else
+            case $? in 60|35) code=45;; 22) code=46;; 28) code=47;; esac
+        fi
+    done
+    echo "Не удалось получить файл с GitHub ($code)" >&2
+    exit "$code"
+)
+NXEND
+. ./fetch.sh
 cat > channel.sh <<'NXEND'
 #!/bin/sh
 set -eu
 umask 077
 
+. ./fetch.sh
 CHANNEL="${1:-stable}"
-KEY="/usr/share/nexusand/update/release.pub"
+KEY="$PWD/release.pub"
 
 case "$CHANNEL" in
     stable) BRANCH=be7000-stable ;;
@@ -399,8 +457,8 @@ BASE="https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/$BRAN
 DIR="$(mktemp -d /tmp/nexusand-channel.XXXXXX)"
 trap "rm -rf -- \"$DIR\"" EXIT
 
-wget -T 15 -O "$DIR/latest.json" "$BASE/latest.json" >&2
-wget -T 15 -O "$DIR/latest.sig" "$BASE/latest.sig" >&2
+nx_get "$DIR/latest.json" "$BASE/latest.json" 15 >&2
+nx_get "$DIR/latest.sig" "$BASE/latest.sig" 15 >&2
 
 usign -V -m "$DIR/latest.json" -x "$DIR/latest.sig" -p "$KEY" >&2
 
@@ -422,38 +480,78 @@ cat "$DIR/latest.json"
 NXEND
 chmod 700 ./*.sh
 ./channel.sh stable > latest.json
-V="$(jsonfilter -i latest.json -e '@.version')"
-printf '%s\n' "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+
+V=$(jsonfilter -i latest.json -e '@.version')
+[ "$(apk version -t "$V" 6.25.0)" = '>' ] || fail "Stale channel"
 base=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/be7000-stable/packages
 for f in manifest.json manifest.sig luci-app-nexusand-$V.apk luci-i18n-nexusand-ru-$V.apk; do
- wget -T 30 -O "$f" "$base/$V/$f"
+ nx_get "$f" "$base/$V/$f" 45
 done
 test "$(jsonfilter -i manifest.json -e '@.version')" = "$V"
 unset NX_WORKER
-./install.sh "$D" "$V" check stable
-[ "$mode" = install ] || exit 0
-save=$(mktemp -d /root/nexus-be-backup.XXXXXX)
-echo "Backup: $save"
-sysupgrade -b "$save/config.tar.gz"
-gzip -t "$save/config.tar.gz"
-apk info -v > "$save/packages"
-./install.sh "$D" "$V" install stable
+./verify.sh "$D" stable
+./metadata.sh "$D" "$V"
+if [ "$current" = "$V" ]; then echo "Already installed $V"; exit 0; fi
+cp -p /etc/config/forkop forkop.before
+if [ -z "$current" ]; then
+ set -- "./luci-app-nexusand-$V.apk" "./luci-i18n-nexusand-ru-$V.apk"
+ need=0
+ if ! grep -Fxq nexusand-0.0.0 before; then
+  need=1
+  nx_get nexusand-0.0.0.apk https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/9fee9c539624c69bcfe0796034b1597f5253d8a9/packages/0.5.0/nexusand-0.0.0.apk 60
+  echo '3254e6d4ec11e07956546cfa39067ab7abee7cd7eb71ca1b47abbf28491b8fc8  nexusand-0.0.0.apk' | sha256sum -c -
+  apk adbdump --format json nexusand-0.0.0.apk > backend.json
+  [ "$(jsonfilter -i backend.json -e '@.info.arch')" = noarch ] && [ "$(jsonfilter -i backend.json -e '@.info.name')" = nexusand ] && [ "$(jsonfilter -i backend.json -e '@.info.version')" = 0.0.0 ] || fail "Wrong backend"
+  set -- ./nexusand-0.0.0.apk "$@"
+ fi
+ plan(){
+  apk add --simulate --verbose --allow-untrusted "$@" > plan.txt 2>&1 || { cat plan.txt; return 1; }
+  cat plan.txt
+  awk -v need="$need" -v deps="$deps" '/^ *[(]/ {
+   if (!sub(/^ *[(] *[0-9]+\/ *[0-9]+[)] Installing /,"")) bad=1
+   if ($1=="luci-app-nexusand") a++
+   else if ($1=="luci-i18n-nexusand-ru") b++
+   else if ($1=="nexusand") n++
+   else if (deps==1 && $1 ~ /^(ucode-mod-(fs|resolv|socket|ubus|uloop|uci)|ip-tiny|ip-full|kmod-nf-tproxy|kmod-nft-tproxy|kmod-nft-nat)$/) print $1 > "deps.txt"
+   else bad=1
+  } END{exit (bad || a!=1 || b!=1 || n+0!=need)}' plan.txt || fail "Unsafe APK transaction"
+ }
+ deps=0
+ if ! plan --network=no "$@"; then
+  deps=1
+  apk update
+  plan "$@" || fail "Missing compatible dependencies"
+ fi
+ echo "SIMULATION OK"
+ [ "$mode" = install ] || exit 0
+ backup
+ [ ! -f /etc/config/nexusand ] || cp -p /etc/config/nexusand "$save/config.before"
+ install_deps(){
+  set --
+  while read -r dep; do set -- "$@" "$dep"; done < deps.txt
+  [ "$#" -gt 0 ] || return 0
+  apk add --simulate --verbose "$@" > depplan
+  awk 'NR==FNR{allow[$1]=1;next} /^ *[(]/{if (!sub(/^ *[(] *[0-9]+\/ *[0-9]+[)] Installing /,"") || !($1 in allow)) exit 1}' deps.txt depplan || fail "Dependency change"
+  apk add "$@"
+ }
+ if [ -s deps.txt ]; then install_deps; fi
+ deps=0
+ plan --network=no "$@" || fail "Offline check failed"
+ apk add --network=no --allow-untrusted "$@"
+ [ ! -f "$save/config.before" ] || cmp /etc/config/nexusand "$save/config.before" || fail "Configuration changed. Backup $save"
+else
+ ./install.sh "$D" "$V" check stable
+ [ "$mode" = install ] || exit 0
+ backup
+ ./install.sh "$D" "$V" install stable
+fi
+cmp /etc/config/forkop forkop.before || fail "Forkop config changed. Backup $save"
+test -s /etc/config/nexusand || fail "NEXUS-AND config missing. Backup $save"
+apk info -v > after
+for n in forkop-2.0.0 "luci-app-nexusand-$V" "luci-i18n-nexusand-ru-$V" nexusand-0.0.0 sing-box-forkop-1.14.4-r1; do grep -Fxq "$n" after || fail "Missing $n"; done
+id=$(echo "$V" | tr -d .)
+view=/www/luci-static/resources/view/nexusand
+test -s "$view/main_$id.js" && grep -Fq "view.nexusand.main_$id as main" "$view/nexusand_$id.js" && grep -Fq "nexusand/nexusand_$id" /usr/share/luci/menu.d/luci-app-nexusand.json || fail "LuCI assets mismatch"
 rm -f /tmp/luci-indexcache*
+exec 8>&- 9>&-
 /etc/init.d/rpcd reload
- || { echo "Invalid stable version"; exit 1; }
-base=https://raw.githubusercontent.com/Andreyrom9595/NEXUS-AND/refs/heads/be7000-stable/packages
-for f in manifest.json manifest.sig luci-app-nexusand-$V.apk luci-i18n-nexusand-ru-$V.apk; do
- wget -T 30 -O "$f" "$base/$V/$f"
-done
-test "$(jsonfilter -i manifest.json -e '@.version')" = "$V"
-unset NX_WORKER
-./install.sh "$D" "$V" check stable
-[ "$mode" = install ] || exit 0
-save=$(mktemp -d /root/nexus-be-backup.XXXXXX)
-echo "Backup: $save"
-sysupgrade -b "$save/config.tar.gz"
-gzip -t "$save/config.tar.gz"
-apk info -v > "$save/packages"
-./install.sh "$D" "$V" install stable
-rm -f /tmp/luci-indexcache*
-/etc/init.d/rpcd reload
+echo "Xiaomi BE7000 $V installed"
