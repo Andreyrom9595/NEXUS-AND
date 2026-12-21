@@ -163,24 +163,41 @@ rollback_set(){
   [ "$(jsonfilter -i old.json -e '@.info.name')" = "$n" ] && [ "$(jsonfilter -i old.json -e '@.info.version')" = "$ver" ] || fail "Другой пакет возврата"
  done < oldnames
 }
+retain_deps(){
+ set -- $(cat keep.names)
+ [ "$#" -gt 0 ] || return 0
+ echo "Сохранить как явно установленные: $*"
+ apk add --network=no --simulate --verbose "$@" > keep.plan 2>&1 || { cat keep.plan;return 1; }
+ awk '/^[[:space:]]*\(/{bad=1} END{exit bad}' keep.plan || { cat keep.plan;return 1; }
+ if [ "$stage" = commit ];then
+  apk info -v | sort > keep.before
+  apk add --network=no "$@"
+  apk info -v | sort > keep.after
+  cmp keep.before keep.after || fail "Состав пакетов изменился"
+ fi
+}
 safe_del(){
  # apk removes only the named packages. Refuse changes to dependencies or the core.
  apk del --network=no --simulate --verbose "$@" > remove.plan 2>&1 || { cat remove.plan;return 1; }
+ echo "Симуляция APK, пакеты пока не удаляются"
  cat remove.plan
- awk 'NR==FNR{need[$1]=1;next}
+ awk -v stage="${stage:-strict}" 'NR==FNR{need[$1]=1;next}
   /^[[:space:]]*\(/{
    if(!sub(/^[[:space:]]*\( *[0-9]+\/ *[0-9]+\) (Purging|Removing) /,""))bad=1
+   if(stage=="preview" && $1 ~ /^(kmod-nft-tproxy|kmod-nf-tproxy|ucode-mod-resolv|ucode-mod-socket|ip-tiny)$/){print $1;next}
    if(!($1 in need))bad=1
    delete need[$1]
-  } END{for(n in need)bad=1;exit bad}' oldnames remove.plan
+  } END{for(n in need)bad=1;exit bad}' oldnames remove.plan > keep.names
 }
 prepare(){
  space_ok
  can_restore=1
  rollback_set "$D"
  set -- $(cat oldnames)
+ stage=preview
  safe_del "$@" || fail "APK собирается менять посторонние пакеты или ядро"
- echo "Проверка перехода пройдена. Работа VPN после переноса ещё не проверена."
+ retain_deps || fail "Не удаётся сохранить зависимости без изменения версий"
+ echo "Предварительная проверка завершена. Итоговый план проверяется перед остановкой Forkop."
  [ "$mode" = install ] || exit 0
  snapshot
  if [ "$can_restore" = 1 ];then cp -R restore "$save/";fi
@@ -254,6 +271,9 @@ handover(){
  cmp "$save/forkop" /etc/config/forkop || fail "Настройки изменились"
  uci changes > pending
  [ ! -s pending ] || fail "Есть изменения UCI"
+ stage=commit
+ retain_deps || fail "Ошибка сохранения зависимостей"
+ stage=strict
  safe_del "$@" || fail "Удаление заденет зависимости. Forkop сохранён."
  "$fp" enabled && running /usr/bin/forkop || fail "Проверьте состояние Forkop"
  armed=1
@@ -976,24 +996,41 @@ rollback_set(){
   [ "$(jsonfilter -i old.json -e '@.info.name')" = "$n" ] && [ "$(jsonfilter -i old.json -e '@.info.version')" = "$ver" ] || fail "Другой пакет возврата"
  done < oldnames
 }
+retain_deps(){
+ set -- $(cat keep.names)
+ [ "$#" -gt 0 ] || return 0
+ echo "Сохранить как явно установленные: $*"
+ apk add --network=no --simulate --verbose "$@" > keep.plan 2>&1 || { cat keep.plan;return 1; }
+ awk '/^[[:space:]]*\(/{bad=1} END{exit bad}' keep.plan || { cat keep.plan;return 1; }
+ if [ "$stage" = commit ];then
+  apk info -v | sort > keep.before
+  apk add --network=no "$@"
+  apk info -v | sort > keep.after
+  cmp keep.before keep.after || fail "Состав пакетов изменился"
+ fi
+}
 safe_del(){
  # apk removes only the named packages. Refuse changes to dependencies or the core.
  apk del --network=no --simulate --verbose "$@" > remove.plan 2>&1 || { cat remove.plan;return 1; }
+ echo "Симуляция APK, пакеты пока не удаляются"
  cat remove.plan
- awk 'NR==FNR{need[$1]=1;next}
+ awk -v stage="${stage:-strict}" 'NR==FNR{need[$1]=1;next}
   /^[[:space:]]*\(/{
    if(!sub(/^[[:space:]]*\( *[0-9]+\/ *[0-9]+\) (Purging|Removing) /,""))bad=1
+   if(stage=="preview" && $1 ~ /^(kmod-nft-tproxy|kmod-nf-tproxy|ucode-mod-resolv|ucode-mod-socket|ip-tiny)$/){print $1;next}
    if(!($1 in need))bad=1
    delete need[$1]
-  } END{for(n in need)bad=1;exit bad}' oldnames remove.plan
+  } END{for(n in need)bad=1;exit bad}' oldnames remove.plan > keep.names
 }
 prepare(){
  space_ok
  can_restore=1
  rollback_set "$D"
  set -- $(cat oldnames)
+ stage=preview
  safe_del "$@" || fail "APK собирается менять посторонние пакеты или ядро"
- echo "Проверка перехода пройдена. Работа VPN после переноса ещё не проверена."
+ retain_deps || fail "Не удаётся сохранить зависимости без изменения версий"
+ echo "Предварительная проверка завершена. Итоговый план проверяется перед остановкой Forkop."
  [ "$mode" = install ] || exit 0
  snapshot
  if [ "$can_restore" = 1 ];then cp -R restore "$save/";fi
@@ -1067,6 +1104,9 @@ handover(){
  cmp "$save/forkop" /etc/config/forkop || fail "Настройки изменились"
  uci changes > pending
  [ ! -s pending ] || fail "Есть изменения UCI"
+ stage=commit
+ retain_deps || fail "Ошибка сохранения зависимостей"
+ stage=strict
  safe_del "$@" || fail "Удаление заденет зависимости. Forkop сохранён."
  "$fp" enabled && running /usr/bin/forkop || fail "Проверьте состояние Forkop"
  armed=1
