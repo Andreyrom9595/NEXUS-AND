@@ -103,13 +103,11 @@ if grep -Eq '^(forkop|luci-app-forkop|luci-i18n-forkop-[a-zA-Z_-]+)-[0-9]' befor
  [ -s /etc/config/forkop ] && [ ! -L /etc/config/forkop ] || fail "Нет обычного файла настроек Forkop"
  if [ "$mode" = install ]; then
   [ -t 0 ] || fail "Переход требует интерактивного SSH с локальным доступом"
-  printf '%s\n' '1 — Удалить Forkop и установить NEXUS-AND' '2 — Только резервная копия' '3 — Проверка без установки' '0 — Отмена'
+  printf '%s\n' '1 — Удалить Forkop и установить NEXUS-AND с нуля' '2 — Только резервная копия' '3 — Проверка без установки' '4 — Перенести настройки (нужны APK Forkop)' '0 — Отмена'
   read -r choice || exit 1
   case "$choice" in
-   1)
-    printf '%s\n' '1 — Перенести настройки Forkop' '2 — Чистая установка без переноса. VPN потребуется настроить заново' '0 — Отмена'
-    read -r variant || exit 1
-    case "$variant" in 1) profile=transfer;;2) profile=clean;;*) echo "Отменено";exit 0;;esac;;
+   1) profile=clean;;
+   4) profile=transfer;;
    2) snapshot; exit 0;;
    3) mode=check;;
    *) echo "Отменено";exit 0;;
@@ -150,6 +148,11 @@ rollback_set(){
     done
    done
    if [ "$found" != 1 ];then
+    if [ "$profile" = clean ];then
+     can_restore=0
+     echo "Пакет $n недоступен. Автоматический откат невозможен."
+     return 0
+    fi
     echo "Нет проверенного APK для отката. Нужны исходные подписанные пакеты в /root/forkop-apk/"
     while read -r pkg;do grep -E "^$pkg-[0-9]" before | sed 's/$/.apk/';done < oldnames
     safe_del $(cat oldnames) || echo "План удаления также требует проверки"
@@ -173,13 +176,14 @@ safe_del(){
 }
 prepare(){
  space_ok
+ can_restore=1
  rollback_set "$D"
  set -- $(cat oldnames)
  safe_del "$@" || fail "APK собирается менять посторонние пакеты или ядро"
  echo "Проверка перехода пройдена. Работа VPN после переноса ещё не проверена."
  [ "$mode" = install ] || exit 0
  snapshot
- cp -R restore "$save/"
+ if [ "$can_restore" = 1 ];then cp -R restore "$save/";fi
  if [ -d /etc/sing-box ];then
   tar -cf "$save/shared.tar" -C / etc/sing-box
   tar -tf "$save/shared.tar" >/dev/null
@@ -192,6 +196,13 @@ prepare(){
   echo "Чистая установка. VPN останется выключенным до ручной настройки."
  else
   echo "Перенос настроек Forkop с попыткой запуска VPN."
+ fi
+ if [ "$can_restore" = 0 ];then
+  echo "Скопируйте $save на ПК. Копия настроек не содержит установочных пакетов Forkop."
+  echo "При сбое установка может остаться без VPN. Для удаления без отката введите DELETE. Enter — отмена."
+  read -r answer || exit 1
+  [ "$answer" = DELETE ] || { echo "Отменено";exit 0; }
+  return 0
  fi
  echo "Скопируйте $save на ПК. Удалить Forkop и установить NEXUS-AND? [y/N]"
  read -r answer || exit 1
@@ -209,7 +220,12 @@ restore_old(){
  fi
  if pidof sing-box >/dev/null;then echo "Есть запущенный sing-box. Второй VPN не запускаю.";return 1;fi
  if [ -f "$save/shared.tar" ]; then tar -xf "$save/shared.tar" -C / || return 1;fi
- apk add --network=no "$save"/restore/*.apk || return 1
+ if [ "$can_restore" = 1 ];then
+  apk add --network=no "$save"/restore/*.apk || return 1
+ elif [ ! -x "$fp" ];then
+  echo "Forkop удалён. Нужна ручная переустановка. Настройки в $save" >&2
+  return 1
+ fi
  cp -p "$save/forkop" /etc/config/forkop || return 1
  "$fp" enable && "$fp" start 8>&- 9>&- && wait_running /usr/bin/forkop || return 1
  echo "Forkop запущен. Возможны оставшиеся пакеты NEXUS-AND. Проверьте DNS и маршруты."
@@ -900,13 +916,11 @@ if grep -Eq '^(forkop|luci-app-forkop|luci-i18n-forkop-[a-zA-Z_-]+)-[0-9]' befor
  [ -s /etc/config/forkop ] && [ ! -L /etc/config/forkop ] || fail "Нет обычного файла настроек Forkop"
  if [ "$mode" = install ]; then
   [ -t 0 ] || fail "Переход требует интерактивного SSH с локальным доступом"
-  printf '%s\n' '1 — Удалить Forkop и установить NEXUS-AND' '2 — Только резервная копия' '3 — Проверка без установки' '0 — Отмена'
+  printf '%s\n' '1 — Удалить Forkop и установить NEXUS-AND с нуля' '2 — Только резервная копия' '3 — Проверка без установки' '4 — Перенести настройки (нужны APK Forkop)' '0 — Отмена'
   read -r choice || exit 1
   case "$choice" in
-   1)
-    printf '%s\n' '1 — Перенести настройки Forkop' '2 — Чистая установка без переноса. VPN потребуется настроить заново' '0 — Отмена'
-    read -r variant || exit 1
-    case "$variant" in 1) profile=transfer;;2) profile=clean;;*) echo "Отменено";exit 0;;esac;;
+   1) profile=clean;;
+   4) profile=transfer;;
    2) snapshot; exit 0;;
    3) mode=check;;
    *) echo "Отменено";exit 0;;
@@ -947,6 +961,11 @@ rollback_set(){
     done
    done
    if [ "$found" != 1 ];then
+    if [ "$profile" = clean ];then
+     can_restore=0
+     echo "Пакет $n недоступен. Автоматический откат невозможен."
+     return 0
+    fi
     echo "Нет проверенного APK для отката. Нужны исходные подписанные пакеты в /root/forkop-apk/"
     while read -r pkg;do grep -E "^$pkg-[0-9]" before | sed 's/$/.apk/';done < oldnames
     safe_del $(cat oldnames) || echo "План удаления также требует проверки"
@@ -970,13 +989,14 @@ safe_del(){
 }
 prepare(){
  space_ok
+ can_restore=1
  rollback_set "$D"
  set -- $(cat oldnames)
  safe_del "$@" || fail "APK собирается менять посторонние пакеты или ядро"
  echo "Проверка перехода пройдена. Работа VPN после переноса ещё не проверена."
  [ "$mode" = install ] || exit 0
  snapshot
- cp -R restore "$save/"
+ if [ "$can_restore" = 1 ];then cp -R restore "$save/";fi
  if [ -d /etc/sing-box ];then
   tar -cf "$save/shared.tar" -C / etc/sing-box
   tar -tf "$save/shared.tar" >/dev/null
@@ -989,6 +1009,13 @@ prepare(){
   echo "Чистая установка. VPN останется выключенным до ручной настройки."
  else
   echo "Перенос настроек Forkop с попыткой запуска VPN."
+ fi
+ if [ "$can_restore" = 0 ];then
+  echo "Скопируйте $save на ПК. Копия настроек не содержит установочных пакетов Forkop."
+  echo "При сбое установка может остаться без VPN. Для удаления без отката введите DELETE. Enter — отмена."
+  read -r answer || exit 1
+  [ "$answer" = DELETE ] || { echo "Отменено";exit 0; }
+  return 0
  fi
  echo "Скопируйте $save на ПК. Удалить Forkop и установить NEXUS-AND? [y/N]"
  read -r answer || exit 1
@@ -1006,7 +1033,12 @@ restore_old(){
  fi
  if pidof sing-box >/dev/null;then echo "Есть запущенный sing-box. Второй VPN не запускаю.";return 1;fi
  if [ -f "$save/shared.tar" ]; then tar -xf "$save/shared.tar" -C / || return 1;fi
- apk add --network=no "$save"/restore/*.apk || return 1
+ if [ "$can_restore" = 1 ];then
+  apk add --network=no "$save"/restore/*.apk || return 1
+ elif [ ! -x "$fp" ];then
+  echo "Forkop удалён. Нужна ручная переустановка. Настройки в $save" >&2
+  return 1
+ fi
  cp -p "$save/forkop" /etc/config/forkop || return 1
  "$fp" enable && "$fp" start 8>&- 9>&- && wait_running /usr/bin/forkop || return 1
  echo "Forkop запущен. Возможны оставшиеся пакеты NEXUS-AND. Проверьте DNS и маршруты."
