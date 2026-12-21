@@ -98,18 +98,19 @@ snapshot(){
  echo "Сохраните каталог $save на ПК. В нём могут быть пароли."
 }
 if grep -Eq '^(forkop|luci-app-forkop|luci-i18n-forkop-[a-zA-Z_-]+)-[0-9]' before || [ -e "$fp" ]; then
- echo "Обнаружен Forkop"
+ printf '%s\n' '' '  NEXUS-AND  /  Переход с Forkop' '  ───────────────────────────────'
  grep -E '^(forkop|luci-app-forkop|luci-i18n-forkop-|sing-box-forkop)' before || :
  [ -s /etc/config/forkop ] && [ ! -L /etc/config/forkop ] || fail "Нет обычного файла настроек Forkop"
  if [ "$mode" = install ]; then
   [ -t 0 ] || fail "Переход требует интерактивного SSH с локальным доступом"
-  printf '%s\n' '1 — Удалить Forkop и установить NEXUS-AND с нуля' '2 — Только резервная копия' '3 — Проверка без установки' '4 — Перенести настройки (нужны APK Forkop)' '0 — Отмена'
+  printf '%s\n' '' '  1 — Удалить Forkop и установить NEXUS-AND с нуля' '  2 — Только резервная копия' '  3 — Проверка без установки' '  4 — Перенести настройки (нужны APK Forkop)' '  0 — Отмена' ''
+  printf 'Ваш выбор [0] > '
   read -r choice || exit 1
   case "$choice" in
    1) profile=clean;;
    4) profile=transfer;;
    2) snapshot; exit 0;;
-   3) mode=check;;
+   3) profile=clean;mode=check;;
    *) echo "Отменено";exit 0;;
   esac
  fi
@@ -216,14 +217,14 @@ prepare(){
  fi
  if [ "$can_restore" = 0 ];then
   echo "Скопируйте $save на ПК. Копия настроек не содержит установочных пакетов Forkop."
-  echo "При сбое установка может остаться без VPN. Для удаления без отката введите DELETE. Enter — отмена."
-  read -r answer || exit 1
-  [ "$answer" = DELETE ] || { echo "Отменено";exit 0; }
-  return 0
+  echo "При сбое VPN может остаться недоступным. Автоматического отката нет."
+ else
+  echo "Скопируйте $save на ПК до продолжения."
  fi
- echo "Скопируйте $save на ПК. Удалить Forkop и установить NEXUS-AND? [y/N]"
+ printf '%s\n' '' 'Удалить Forkop и установить NEXUS-AND?' '  1 — Да, удалить Forkop' '  2 — Нет, отменить'
+ printf 'Подтверждение [2] > '
  read -r answer || exit 1
- [ "$answer" = y ] || [ "$answer" = Y ] || { echo "Отменено";exit 0; }
+ [ "$answer" = 1 ] || { echo "Отменено. Forkop сохранён.";exit 0; }
 }
 restore_old(){
  echo "Попытка возврата Forkop. Копия $save"
@@ -317,6 +318,26 @@ activate(){
  running /usr/bin/nexusand || fail "Проверка NEXUS-AND не прошла"
  armed=0
  echo "NEXUS-AND запущен. Проверьте подписки и выход VPN. Копия $save"
+}
+install_with_status(){
+ previous=unknown
+ if ubus call service list '{"name":"nexusand-release-check"}' > previous.json && [ "$(tr -d '[:space:]' < previous.json)" = '{}' ];then previous=absent;fi
+ result=0
+ apk add --allow-untrusted --network=no "$@" > transaction.log 2>&1 || result=$?
+ if [ "$result" != 0 ];then cat transaction.log;return "$result";fi
+ if ubus call service list '{"name":"nexusand-release-check"}' > current.json &&
+    jsonfilter -i current.json -e '@["nexusand-release-check"].instances[*].running' > states &&
+    [ "$(grep -cx true states)" -ge 4 ] && ! grep -qx false states;then
+  if [ "$previous" = absent ];then
+   sed '/^Command failed: ubus call service delete { "name": "nexusand-release-check" } (Not found)$/d' transaction.log
+  else
+   cat transaction.log
+  fi
+  echo "Служба nexusand-release-check запущена."
+ else
+  cat transaction.log
+  echo "Внимание! Запуск всех процессов nexusand-release-check не подтверждён. Проверьте автообновление и Telegram." >&2
+ fi
 }
 cat > release.pub <<'NXKEY'
 untrusted comment: NEXUS-AND Release Signing Key
@@ -832,7 +853,7 @@ if [ -z "$current" ]; then
  install_deps
  simulate --network=no "$@"
  if [ "$migrate" = 1 ];then handover;simulate --network=no "$@";fi
- apk add --allow-untrusted --network=no "$@"
+ install_with_status "$@"
  [ ! -f "$save/config.before" ] || cmp /etc/config/nexusand "$save/config.before" || fail "Config changed. Backup $save"
 else
  ./install.sh "$D" "$V" check stable
@@ -931,18 +952,19 @@ snapshot(){
  echo "Сохраните каталог $save на ПК. В нём могут быть пароли."
 }
 if grep -Eq '^(forkop|luci-app-forkop|luci-i18n-forkop-[a-zA-Z_-]+)-[0-9]' before || [ -e "$fp" ]; then
- echo "Обнаружен Forkop"
+ printf '%s\n' '' '  NEXUS-AND  /  Переход с Forkop' '  ───────────────────────────────'
  grep -E '^(forkop|luci-app-forkop|luci-i18n-forkop-|sing-box-forkop)' before || :
  [ -s /etc/config/forkop ] && [ ! -L /etc/config/forkop ] || fail "Нет обычного файла настроек Forkop"
  if [ "$mode" = install ]; then
   [ -t 0 ] || fail "Переход требует интерактивного SSH с локальным доступом"
-  printf '%s\n' '1 — Удалить Forkop и установить NEXUS-AND с нуля' '2 — Только резервная копия' '3 — Проверка без установки' '4 — Перенести настройки (нужны APK Forkop)' '0 — Отмена'
+  printf '%s\n' '' '  1 — Удалить Forkop и установить NEXUS-AND с нуля' '  2 — Только резервная копия' '  3 — Проверка без установки' '  4 — Перенести настройки (нужны APK Forkop)' '  0 — Отмена' ''
+  printf 'Ваш выбор [0] > '
   read -r choice || exit 1
   case "$choice" in
    1) profile=clean;;
    4) profile=transfer;;
    2) snapshot; exit 0;;
-   3) mode=check;;
+   3) profile=clean;mode=check;;
    *) echo "Отменено";exit 0;;
   esac
  fi
@@ -1049,14 +1071,14 @@ prepare(){
  fi
  if [ "$can_restore" = 0 ];then
   echo "Скопируйте $save на ПК. Копия настроек не содержит установочных пакетов Forkop."
-  echo "При сбое установка может остаться без VPN. Для удаления без отката введите DELETE. Enter — отмена."
-  read -r answer || exit 1
-  [ "$answer" = DELETE ] || { echo "Отменено";exit 0; }
-  return 0
+  echo "При сбое VPN может остаться недоступным. Автоматического отката нет."
+ else
+  echo "Скопируйте $save на ПК до продолжения."
  fi
- echo "Скопируйте $save на ПК. Удалить Forkop и установить NEXUS-AND? [y/N]"
+ printf '%s\n' '' 'Удалить Forkop и установить NEXUS-AND?' '  1 — Да, удалить Forkop' '  2 — Нет, отменить'
+ printf 'Подтверждение [2] > '
  read -r answer || exit 1
- [ "$answer" = y ] || [ "$answer" = Y ] || { echo "Отменено";exit 0; }
+ [ "$answer" = 1 ] || { echo "Отменено. Forkop сохранён.";exit 0; }
 }
 restore_old(){
  echo "Попытка возврата Forkop. Копия $save"
@@ -1150,6 +1172,26 @@ activate(){
  running /usr/bin/nexusand || fail "Проверка NEXUS-AND не прошла"
  armed=0
  echo "NEXUS-AND запущен. Проверьте подписки и выход VPN. Копия $save"
+}
+install_with_status(){
+ previous=unknown
+ if ubus call service list '{"name":"nexusand-release-check"}' > previous.json && [ "$(tr -d '[:space:]' < previous.json)" = '{}' ];then previous=absent;fi
+ result=0
+ apk add --allow-untrusted --network=no "$@" > transaction.log 2>&1 || result=$?
+ if [ "$result" != 0 ];then cat transaction.log;return "$result";fi
+ if ubus call service list '{"name":"nexusand-release-check"}' > current.json &&
+    jsonfilter -i current.json -e '@["nexusand-release-check"].instances[*].running' > states &&
+    [ "$(grep -cx true states)" -ge 4 ] && ! grep -qx false states;then
+  if [ "$previous" = absent ];then
+   sed '/^Command failed: ubus call service delete { "name": "nexusand-release-check" } (Not found)$/d' transaction.log
+  else
+   cat transaction.log
+  fi
+  echo "Служба nexusand-release-check запущена."
+ else
+  cat transaction.log
+  echo "Внимание! Запуск всех процессов nexusand-release-check не подтверждён. Проверьте автообновление и Telegram." >&2
+ fi
 }
 cat > release.pub <<'NXKEY'
 untrusted comment: NEXUS-AND Release Signing Key
@@ -1671,7 +1713,7 @@ if [ -z "$current" ]; then
  install_deps
  simulate --network=no "$@"
  if [ "$migrate" = 1 ];then handover;simulate --network=no "$@";fi
- apk add --allow-untrusted --network=no "$@"
+ install_with_status "$@"
  [ ! -f "$save/config.before" ] || cmp /etc/config/nexusand "$save/config.before" || fail "Config changed. Backup $save"
 else
  ./install.sh "$D" "$V" check stable
