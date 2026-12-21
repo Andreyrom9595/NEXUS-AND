@@ -136,8 +136,26 @@ rollback_set(){
   ver=$(sed -n "s/^$n-//p" before)
   [ -n "$ver" ] || fail "Версия $n не найдена"
   echo "Проверка пакета для возврата $n $ver"
-  (cd "$1/restore" && apk fetch "$n=$ver") || fail "В репозитории нет исходного $n $ver. Переход отменён."
   f="$1/restore/$n-$ver.apk"
+  if ! (cd "$1/restore" && apk fetch "$n=$ver");then
+   found=0
+   for dir in /root/forkop-apk /etc/apk/cache /var/cache/apk /tmp/apk;do
+    for src in "$dir/$n-$ver.apk" "$dir/$n-$ver".*.apk;do
+     [ -s "$src" ] && [ -f "$src" ] && [ ! -L "$src" ] || continue
+     cp "$src" "$f"
+     apk verify "$f" >/dev/null 2>&1 || continue
+     echo "Найден подписанный APK в $dir"
+     found=1
+     break 2
+    done
+   done
+   if [ "$found" != 1 ];then
+    echo "Нет проверенного APK для отката. Нужны исходные подписанные пакеты в /root/forkop-apk/"
+    while read -r pkg;do grep -E "^$pkg-[0-9]" before | sed 's/$/.apk/';done < oldnames
+    safe_del $(cat oldnames) || echo "План удаления также требует проверки"
+    fail "Forkop сохранён, переход отменён."
+   fi
+  fi
   test -s "$f" && apk verify "$f" && apk adbdump --format json "$f" > old.json || fail "Не подтверждён архив $n"
   [ "$(jsonfilter -i old.json -e '@.info.name')" = "$n" ] && [ "$(jsonfilter -i old.json -e '@.info.version')" = "$ver" ] || fail "Другой пакет возврата"
  done < oldnames
@@ -915,8 +933,26 @@ rollback_set(){
   ver=$(sed -n "s/^$n-//p" before)
   [ -n "$ver" ] || fail "Версия $n не найдена"
   echo "Проверка пакета для возврата $n $ver"
-  (cd "$1/restore" && apk fetch "$n=$ver") || fail "В репозитории нет исходного $n $ver. Переход отменён."
   f="$1/restore/$n-$ver.apk"
+  if ! (cd "$1/restore" && apk fetch "$n=$ver");then
+   found=0
+   for dir in /root/forkop-apk /etc/apk/cache /var/cache/apk /tmp/apk;do
+    for src in "$dir/$n-$ver.apk" "$dir/$n-$ver".*.apk;do
+     [ -s "$src" ] && [ -f "$src" ] && [ ! -L "$src" ] || continue
+     cp "$src" "$f"
+     apk verify "$f" >/dev/null 2>&1 || continue
+     echo "Найден подписанный APK в $dir"
+     found=1
+     break 2
+    done
+   done
+   if [ "$found" != 1 ];then
+    echo "Нет проверенного APK для отката. Нужны исходные подписанные пакеты в /root/forkop-apk/"
+    while read -r pkg;do grep -E "^$pkg-[0-9]" before | sed 's/$/.apk/';done < oldnames
+    safe_del $(cat oldnames) || echo "План удаления также требует проверки"
+    fail "Forkop сохранён, переход отменён."
+   fi
+  fi
   test -s "$f" && apk verify "$f" && apk adbdump --format json "$f" > old.json || fail "Не подтверждён архив $n"
   [ "$(jsonfilter -i old.json -e '@.info.name')" = "$n" ] && [ "$(jsonfilter -i old.json -e '@.info.version')" = "$ver" ] || fail "Другой пакет возврата"
  done < oldnames
