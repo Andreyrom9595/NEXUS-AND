@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "project": "NEXUS-AND",
+  "channel": "stable",
+  "board": "xiaomi,be7000",
+  "build": "be7000-qwrt-beta5.4-mini",
+  "revision": "r0+4333-7b816228379",
+  "version": "6.33.0",
+  "compatible_builds": [
+    "be7000-qwrt-beta5.4-mini",
+    "be7000-qwrt-beta5.5.1-mini"
+  ],
+  "created": "2026-12-25T08:50:10.288528+00:00",
+  "openwrt_series": "25.12",
+  "architecture": "aarch64",
+  "target": "qualcommbe/ipq95xx",
+  "be7000_compatible": true,
+  "packages": [
+    {
+      "name": "luci-app-nexusand",
+      "file": "luci-app-nexusand-6.33.0.apk",
+      "version": "6.33.0",
+      "size": 1377182,
+      "sha256": "f1bfc9a791a6cb66746debe4fc4bab5f316ba268d514a261830391aba0e11671"
+    },
+    {
+      "name": "luci-i18n-nexusand-ru",
+      "file": "luci-i18n-nexusand-ru-6.33.0.apk",
+      "version": "6.33.0",
+      "size": 22566,
+      "sha256": "6443cb7e1401dd7f63a53e61a102849fa020e2ff89ec89474834208888b1d138"
+    }
+  ]
+}
