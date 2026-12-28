@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "project": "NEXUS-AND",
+  "channel": "stable",
+  "board": "cudy,wbr3000uax-v1-ubootmod",
+  "version": "6.35.1",
+  "created": "2026-12-28T14:57:32.361703+00:00",
+  "openwrt_series": "25.12",
+  "architecture": "aarch64",
+  "target": "mediatek/filogic",
+  "packages": [
+    {
+      "name": "luci-app-nexusand",
+      "version": "6.35.1",
+      "file": "luci-app-nexusand-6.35.1.apk",
+      "size": 1172489,
+      "sha256": "4e0447415a50f2600191a453c0ccb9ed1a93cbe7ee6aa722c720da5bf0065181"
+    },
+    {
+      "name": "luci-i18n-nexusand-ru",
+      "version": "6.35.1",
+      "file": "luci-i18n-nexusand-ru-6.35.1.apk",
+      "size": 22567,
+      "sha256": "e4bcf4112e522d2f840932b294ea073fe7b54b244a76daeecb09ffe6bb990d2f"
+    },
+    {
+      "name": "nexusand",
+      "version": "6.35.1",
+      "file": "nexusand-6.35.1.apk",
+      "size": 180442,
+      "sha256": "c7e1f31e455eaa4ced1ad892a8a0bfa506824ebad2d6a53c5644c338fc060591"
+    }
+  ]
+}
